@@ -1,0 +1,19 @@
+# Тестовый стенд поверх боевой сборки: СМС и банк — имитация, код входа виден на экране,
+# фото на диске сервера, сайт закрыт общим паролем. Запуск — deploy/test-stand.sh.
+x-test-env: &test-env
+  ENV: dev
+  OTP_DEBUG: "true"
+  COOKIE_SECURE: "false"
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+
+services:
+  caddy:
+    environment:
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH}
+    volumes:
+      - ./Caddyfile.test:/etc/caddy/Caddyfile:ro
+  backend:
+    environment: *test-env
+  worker:
+    environment: *test-env
