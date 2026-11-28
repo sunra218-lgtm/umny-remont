@@ -27,6 +27,7 @@ from app.models.enums import (
     StageStatus,
 )
 from app.modules.auth.service import get_or_create_user
+from app.modules.market.service import contractor_assigned
 from app.modules.objects.schemas import (
     AssignmentCreate,
     AssignmentOut,
@@ -201,12 +202,16 @@ async def set_contractor(
     if not access.is_admin:
         raise Problem(403, "forbidden", "Подрядчика назначает администратор платформы")
     obj = access.obj
-    if obj.status in {ObjectStatus.active, ObjectStatus.completed, ObjectStatus.cancelled}:
+    if obj.status in {ObjectStatus.completed, ObjectStatus.cancelled, ObjectStatus.dispute} or (
+        obj.status == ObjectStatus.active
+        and (obj.contractor_org_id is not None or body.contractor_org_id is None)
+    ):
         raise Problem(
             409,
             "object-locked",
             "Подрядчика нельзя сменить в этом статусе",
-            "Замена подрядчика на активном объекте идёт через спор.",
+            "На идущем ремонте подрядчика меняют через «Заменить подрядчика»: так принятые "
+            "этапы остаются за прежним, а остальные ждут нового.",
         )
     if body.contractor_org_id is not None:
         org = await db.get(Organization, body.contractor_org_id)
@@ -227,6 +232,8 @@ async def set_contractor(
             )
     old = obj.contractor_org_id
     obj.contractor_org_id = body.contractor_org_id
+    if body.contractor_org_id is not None:
+        await contractor_assigned(db, obj, body.contractor_org_id)
     audit(
         db,
         entity_type="object",

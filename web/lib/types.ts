@@ -560,7 +560,7 @@ export type ContractorCard = {
   org_id: string;
   name: string;
   legal_name: string;
-  kind: "company" | "brigade";
+  kind: ContractorKind;
   city: string | null;
   specializations: string[];
   team_size: number | null;
@@ -573,19 +573,82 @@ export type ContractorCard = {
   objects_in_work: number;
   cover_url: string | null;
   vip?: boolean;
+  works_count?: number;
+};
+
+export type ContractorKind = "company" | "brigade" | "master" | "architect" | "engineer" | "specialist";
+export type SpecialistCategory = ContractorKind | "designer";
+export type OrderCategory = "repair" | "works" | "design" | "architecture" | "engineering";
+
+export type PortfolioPhoto = { id: string; url: string; caption: string | null };
+
+export type PortfolioWork = {
+  id: string;
+  title: string;
+  description: string | null;
+  city: string | null;
+  area_m2: number | null;
+  days: number | null;
+  budget_kop: number | null;
+  year: number | null;
+  work_types: string[];
+  on_platform: boolean;
+  photos: PortfolioPhoto[];
 };
 
 export type ContractorFull = ContractorCard & {
   about: string | null;
-  portfolio: { id: string; url: string; caption: string | null }[];
+  portfolio: PortfolioPhoto[];
+  works: PortfolioWork[];
   review_list: { rating: number; text: string | null; created_at: string }[];
   can_edit: boolean;
 };
 
+export type SpecialistCard = {
+  category: SpecialistCategory;
+  id: string;
+  name: string;
+  city: string | null;
+  tags: string[];
+  rating: number | null;
+  reviews: number;
+  done: number;
+  works_count: number;
+  cover_url: string | null;
+  vip: boolean;
+  accepts: boolean;
+  since_year: number | null;
+  price_m2_kop: number | null;
+};
+
+export type DesignerBrief = {
+  user_id: string;
+  name: string;
+  city: string | null;
+  styles: string[];
+  price_m2_kop: number | null;
+  cover_url: string | null;
+};
+
+export type ContractorChange = {
+  id: string;
+  old_org_id: string;
+  old_name: string;
+  new_org_id: string | null;
+  new_name: string | null;
+  reason: string;
+  mode: "platform" | "market";
+  stages_reset: { id: string; title: string; from: string }[];
+  created_at: string;
+  replaced_at: string | null;
+};
+
 export type MarketBid = {
   id: string;
-  org_id: string;
+  org_id: string | null;
+  designer_id?: string | null;
   contractor: ContractorCard | null;
+  designer?: DesignerBrief | null;
   price_kop: number;
   days: number;
   start_date: string | null;
@@ -598,6 +661,7 @@ export type MarketTask = {
   id: string;
   lux?: boolean;
   object_id: string;
+  category: OrderCategory;
   title: string;
   description: string | null;
   area_hint: string;
@@ -606,11 +670,15 @@ export type MarketTask = {
   budget_kop: number | null;
   desired_start: string | null;
   bids_until: string | null;
-  status: "open" | "awarded" | "closed";
+  status: "open" | "awarded" | "closed" | "done";
   created_at: string;
   bids_count: number;
   bids: MarketBid[];
   my_bid: MarketBid | null;
+  executor_name?: string | null;
+  executor_phone?: string | null;
+  address?: string | null;
+  customer_phone?: string | null;
 };
 
-export type ContractorReview = { rating: number; text: string | null; created_at: string };
+export type ContractorReview = { rating: number; text: string | null; created_at: string; org_id?: string | null };

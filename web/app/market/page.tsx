@@ -5,21 +5,24 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { api, errorText } from "@/lib/api";
 import { useRequireAuth } from "@/lib/auth";
-import { formatDate, parseRub, rub, STAGE_TYPE_LABELS } from "@/lib/format";
+import { formatDate, formatPhone, ORDER_CATEGORY_LABELS, parseRub, rub, WORK_TYPE_LABELS } from "@/lib/format";
 import type { MarketTask } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../components";
 
-/** Заявки заказчиков для подрядчиков: без точного адреса, с откликом по цене и срокам. */
+/** Заказы заказчиков для исполнителей: без точного адреса, с откликом по цене и срокам. */
 export default function MarketPage() {
   const { me, loading } = useRequireAuth();
   const [items, setItems] = useState<MarketTask[] | null>(null);
+  const [mine, setMine] = useState<MarketTask[]>([]);
   const [error, setError] = useState<string | null>(null);
   const org = me?.memberships.find((m) => m.org_type === "contractor" && m.role === "contractor_admin");
 
   const load = useCallback(async () => {
     try {
-      setItems(await api<MarketTask[]>("/market/tasks"));
+      const [open, won] = await Promise.all([api<MarketTask[]>("/market/tasks"), api<MarketTask[]>("/market/my-orders")]);
+      setItems(open);
+      setMine(won);
     } catch (err) {
       setError(errorText(err));
     }
@@ -31,9 +34,10 @@ export default function MarketPage() {
   if (loading || !me) return <Shell><Loading /></Shell>;
   return (
     <Shell>
-      <h1>Заявки заказчиков</h1>
+      <h1>Заказы заказчиков</h1>
       <p className="muted">
-        Заказчики сами выбирают подрядчика по откликам. Точный адрес вы увидите, когда вас выберут.
+        Ремонт, дизайн-проекты, архитектура, инженерия и отдельные работы. Вы видите заказы, которые подходят вашему профилю.
+        Точный адрес и телефон заказчика появятся, когда вас выберут.
         {org && (
           <>
             {" "}
@@ -42,11 +46,45 @@ export default function MarketPage() {
         )}
       </p>
       <ErrorNote text={error} />
+      {mine.length > 0 && (
+        <section className="card" id="mine">
+          <h2>Где выбрали вас</h2>
+          <ul className="list">
+            {mine.map((t) => (
+              <li key={t.id}>
+                <div>
+                  <span className="muted small">{ORDER_CATEGORY_LABELS[t.category]}</span>
+                  <div>
+                    <b>{t.title}</b>
+                    {t.status === "done" && <span className="badge">Сдано</span>}
+                  </div>
+                  {t.category === "repair" ? (
+                    <Link href={`/objects/${t.object_id}`}>Открыть объект</Link>
+                  ) : t.category === "design" ? (
+                    <Link href={`/objects/${t.object_id}/design`}>Открыть дизайн-проект</Link>
+                  ) : (
+                    <div className="small">
+                      {t.address}
+                      {t.customer_phone && (
+                        <>
+                          {" "}
+                          · <a href={`tel:${t.customer_phone}`}>{formatPhone(t.customer_phone)}</a>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <h2>Открытые заказы</h2>
       {items === null ? (
         error ? null : <Loading />
       ) : items.length === 0 ? (
         <section className="card empty">
-          <p>Открытых заявок нет. Когда заказчик опубликует заявку с вашими видами работ, придёт СМС.</p>
+          <p>Открытых заказов нет. Когда заказчик опубликует подходящий вам заказ, придёт СМС.</p>
         </section>
       ) : (
         <ul className="cards">
@@ -75,7 +113,7 @@ function TaskCard({ task, onChanged }: { task: MarketTask; onChanged: () => Prom
     setError(null);
     const kop = parseRub(price);
     if (!kop) {
-      setError("Укажите цену работ в рублях");
+      setError("Укажите цену в рублях");
       return;
     }
     try {
@@ -102,13 +140,14 @@ function TaskCard({ task, onChanged }: { task: MarketTask; onChanged: () => Prom
 
   return (
     <>
+      <div className="muted small">{ORDER_CATEGORY_LABELS[task.category]}</div>
       <b>{task.title}</b>
       {task.lux && <span className="badge lux-badge">Люкс</span>}
       <div className="muted small">
         {task.area_hint}
         {task.area_m2 && ` · ${task.area_m2} м²`} · опубликована {formatDate(task.created_at)} · откликов {task.bids_count}
       </div>
-      {task.work_types.length > 0 && <div className="small">{task.work_types.map((w) => STAGE_TYPE_LABELS[w] ?? w).join(", ")}</div>}
+      {task.work_types.length > 0 && <div className="small">{task.work_types.map((w) => WORK_TYPE_LABELS[w] ?? w).join(", ")}</div>}
       {task.budget_kop && <div className="small">Бюджет заказчика: {rub(task.budget_kop)}</div>}
       {task.desired_start && <div className="small">Начать: {new Date(task.desired_start).toLocaleDateString("ru-RU")}</div>}
       {task.description && <p className="pre small">{task.description}</p>}
@@ -120,7 +159,7 @@ function TaskCard({ task, onChanged }: { task: MarketTask; onChanged: () => Prom
       <ErrorNote text={error} />
       {open ? (
         <form onSubmit={submit} className="boxed">
-          <label htmlFor={`bp-${task.id}`}>Цена работ, ₽</label>
+          <label htmlFor={`bp-${task.id}`}>{task.category === "repair" ? "Цена работ, ₽" : "Цена, ₽"}</label>
           <input id={`bp-${task.id}`} inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
           <label htmlFor={`bd-${task.id}`}>Срок, рабочих дней</label>
           <input id={`bd-${task.id}`} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} />

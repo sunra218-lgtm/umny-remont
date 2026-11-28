@@ -14,11 +14,13 @@ from app.models.identity import (
 from app.models.knowledge import DailyPlan, DailyPlanItem, EngineerQuestion, TechCard
 from app.models.lux import FurnitureEvent, FurnitureItem, FurnitureOrder, FurnitureOrderItem
 from app.models.market import (
+    ContractorChange,
     ContractorProfile,
     ContractorReview,
     MarketBid,
     MarketTask,
     PortfolioPhoto,
+    PortfolioWork,
 )
 from app.models.money_flow import (
     Act,
@@ -66,11 +68,13 @@ __all__ = [
     "FurnitureItem",
     "FurnitureOrder",
     "FurnitureOrderItem",
+    "ContractorChange",
     "ContractorProfile",
     "ContractorReview",
     "MarketBid",
     "MarketTask",
     "PortfolioPhoto",
+    "PortfolioWork",
     "Camera",
     "CameraFrame",
     "EngineerQuestion",
