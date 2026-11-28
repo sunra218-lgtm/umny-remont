@@ -19,6 +19,8 @@ dependencies = [
   "cryptography==45.0.3",
   "pillow==11.2.1",
   "boto3==1.38.27",
+  # Запросы к внешним сервисам (Т-Банк, YandexGPT, мебель, логистика) — нужен и на сервере.
+  "httpx==0.28.1",
 ]
 
 [project.optional-dependencies]
@@ -26,7 +28,6 @@ dev = [
   "pytest==8.3.5",
   "pytest-asyncio==1.0.0",
   "pytest-cov==6.1.1",
-  "httpx==0.28.1",
   "fakeredis==2.29.0",
   "ruff==0.11.12",
 ]
