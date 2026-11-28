@@ -94,11 +94,14 @@ cat > /opt/umny-remont/update.sh <<'UPD'
 # Обновить стенд до свежего main
 set -e
 cd /opt/umny-remont && git pull -q
-docker compose -f deploy/docker-compose.prod.yml -f deploy/test-stand.yml --env-file deploy/.env up -d --build
+# deploy/local-fix.yml — необязательные правки только для этого сервера (не в git).
+extra=""; [ -f deploy/local-fix.yml ] && extra="-f deploy/local-fix.yml"
+docker compose -f deploy/docker-compose.prod.yml -f deploy/test-stand.yml $extra --env-file deploy/.env up -d --build
 UPD
 chmod +x /opt/umny-remont/update.sh
 
-C="docker compose -f deploy/docker-compose.prod.yml -f deploy/test-stand.yml --env-file deploy/.env"
+EXTRA=""; [ -f deploy/local-fix.yml ] && EXTRA="-f deploy/local-fix.yml"
+C="docker compose -f deploy/docker-compose.prod.yml -f deploy/test-stand.yml $EXTRA --env-file deploy/.env"
 
 step "6/7 Сборка и запуск (10–15 минут)"
 $C up -d --build
