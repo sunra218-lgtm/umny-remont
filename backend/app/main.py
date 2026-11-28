@@ -25,6 +25,7 @@ from app.modules.estimates.router import router as estimates_router
 from app.modules.field.router import router as field_router
 from app.modules.guide.router import router as guide_router
 from app.modules.inspections.router import router as inspections_router
+from app.modules.leads.router import router as leads_router
 from app.modules.lux.router import router as lux_router
 from app.modules.market.router import router as market_router
 from app.modules.me.router import router as me_router
@@ -92,6 +93,7 @@ def create_app() -> FastAPI:
     api.include_router(acts_router)
     api.include_router(disputes_router)
     api.include_router(procurement_router)
+    api.include_router(leads_router)
 
     @api.get("/health", tags=["system"], summary="Проверка работоспособности")
     async def health() -> dict[str, str]:

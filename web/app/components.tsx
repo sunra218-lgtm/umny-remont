@@ -9,7 +9,7 @@ export function Header() {
   const { me, signOut } = useAuth();
   return (
     <header className="topbar">
-      <Link href="/" className="brand">
+      <Link href={me ? (me.is_platform_admin ? "/admin" : "/objects") : "/"} className="brand">
         Умный ремонт
       </Link>
       {me && (

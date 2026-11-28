@@ -10,7 +10,7 @@ import type { AdminUser, Dispute, Kpi, ModeStats, AuditEntry, ChecklistTemplate,
 
 import { ErrorNote, Loading, Shell } from "../components";
 
-type Tab = "pilot" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -23,6 +23,7 @@ export default function AdminPage() {
         {(
           [
             ["pilot", "Пилот"],
+            ["leads", "Заявки с сайта"],
             ["orgs", "Организации"],
             ["disputes", "Споры"],
             ["catalog", "Справочник расценок"],
@@ -37,6 +38,7 @@ export default function AdminPage() {
         ))}
       </div>
       {tab === "pilot" && <PilotTab />}
+      {tab === "leads" && <LeadsTab />}
       {tab === "orgs" && <OrgsTab />}
       {tab === "disputes" && <DisputesTab />}
       {tab === "catalog" && <CatalogTab />}
@@ -44,6 +46,127 @@ export default function AdminPage() {
       {tab === "users" && <UsersTab />}
       {tab === "audit" && <AuditTab />}
     </Shell>
+  );
+}
+
+type Lead = {
+  id: string;
+  created_at: string;
+  audience: "client" | "builder" | "partner" | "investor";
+  name: string;
+  phone: string;
+  channel: string;
+  company: string | null;
+  message: string | null;
+  details: Record<string, string>;
+  page: string | null;
+  status: "new" | "in_work" | "done" | "spam";
+};
+
+const LEAD_AUDIENCE: Record<Lead["audience"], string> = { client: "Заказчик", builder: "Бригада", partner: "Партнёр", investor: "Инвестор" };
+const LEAD_STATUS: Record<Lead["status"], string> = { new: "Новая", in_work: "В работе", done: "Закрыта", spam: "Спам" };
+const LEAD_CHANNEL: Record<string, string> = { telegram: "Telegram", whatsapp: "WhatsApp", call: "Звонок" };
+
+function LeadsTab() {
+  const [audience, setAudience] = useState("");
+  const [status, setStatus] = useState("");
+  const [leads, setLeads] = useState<Lead[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const params = new URLSearchParams({ limit: "200" });
+      if (audience) params.set("audience", audience);
+      if (status) params.set("status", status);
+      setLeads((await api<Page<Lead>>(`/admin/leads?${params}`)).items);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }, [audience, status]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function setLeadStatus(lead: Lead, next: Lead["status"]) {
+    setError(null);
+    try {
+      await api(`/admin/leads/${lead.id}/status`, { method: "POST", body: { status: next } });
+      await load();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  return (
+    <section className="card">
+      <div className="grid2">
+        <div>
+          <label htmlFor="lead-aud">Кто оставил</label>
+          <select id="lead-aud" value={audience} onChange={(e) => setAudience(e.target.value)}>
+            <option value="">Все</option>
+            {Object.entries(LEAD_AUDIENCE).map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="lead-st">Статус</label>
+          <select id="lead-st" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Все</option>
+            {Object.entries(LEAD_STATUS).map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <ErrorNote text={error} />
+      {leads === null ? (
+        <Loading />
+      ) : leads.length === 0 ? (
+        <p className="empty">Заявок пока нет. Они появятся здесь, когда посетители заполнят форму на сайте.</p>
+      ) : (
+        <div className="table-wrap"><table>
+          <thead>
+            <tr>
+              <th>Когда</th>
+              <th>Кто</th>
+              <th>Контакт</th>
+              <th>Подробности</th>
+              <th>Статус</th>
+            </tr>
+          </thead>
+          <tbody>
+            {leads.map((l) => (
+              <tr key={l.id}>
+                <td className="nowrap">{formatDate(l.created_at)}</td>
+                <td>
+                  {LEAD_AUDIENCE[l.audience]}
+                  {l.company && <div className="muted">{l.company}</div>}
+                </td>
+                <td className="nowrap">
+                  {l.name}
+                  <div><a href={`tel:${l.phone}`}>{formatPhone(l.phone)}</a></div>
+                  <div className="muted">{LEAD_CHANNEL[l.channel] ?? l.channel}</div>
+                </td>
+                <td>
+                  {Object.entries(l.details).map(([k, v]) => (
+                    <div key={k}><span className="muted">{k}:</span> {String(v)}</div>
+                  ))}
+                  {l.message && <div>{l.message}</div>}
+                </td>
+                <td>
+                  <select value={l.status} onChange={(e) => void setLeadStatus(l, e.target.value as Lead["status"])} aria-label="Статус заявки">
+                    {Object.entries(LEAD_STATUS).map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+    </section>
   );
 }
 
