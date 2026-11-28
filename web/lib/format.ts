@@ -152,6 +152,58 @@ export const STAGE_TYPE_LABELS: Record<string, string> = {
   doors: "Двери",
 };
 
+/** Виды работ: этапы ремонта и работы смежных специалистов. */
+export const WORK_TYPE_LABELS: Record<string, string> = {
+  ...STAGE_TYPE_LABELS,
+  smart_home: "Умный дом",
+  ventilation: "Вентиляция и кондиционеры",
+  heating: "Отопление и тёплые полы",
+  windows: "Окна и остекление",
+  furniture: "Мебель на заказ",
+  lighting: "Свет и электромонтаж приборов",
+  cleaning: "Клининг",
+  measuring: "Замер и обмер",
+  supervision: "Технадзор и приёмка",
+};
+
+export const KIND_LABELS: Record<string, string> = {
+  company: "Строительная компания",
+  brigade: "Бригада",
+  master: "Частный мастер",
+  architect: "Архитектор",
+  engineer: "Инженер-проектировщик",
+  specialist: "Смежный специалист",
+  designer: "Дизайнер интерьера",
+};
+
+/** Категории каталога во множественном числе — для фильтра. */
+export const CATALOG_LABELS: Record<string, string> = {
+  company: "Строительные компании",
+  brigade: "Бригады",
+  master: "Частные мастера",
+  designer: "Дизайнеры интерьера",
+  architect: "Архитекторы",
+  engineer: "Инженеры",
+  specialist: "Смежные специалисты",
+};
+
+export const ORDER_CATEGORY_LABELS: Record<string, string> = {
+  repair: "Ремонт целиком",
+  works: "Отдельные работы",
+  design: "Дизайн-проект",
+  architecture: "Архитектурный проект",
+  engineering: "Инженерный проект",
+};
+
+/** Кто откликается на заказ этой категории — подсказка заказчику. */
+export const ORDER_CATEGORY_HINTS: Record<string, string> = {
+  repair: "Строительные компании, бригады и мастера",
+  works: "Мастера и смежные специалисты: электрика, умный дом, мебель, окна, клининг",
+  design: "Дизайнеры интерьера. Итоговый проект утверждаете вы",
+  architecture: "Архитекторы и бюро: перепланировка, планировочные решения",
+  engineering: "Инженеры: электрика, вентиляция, отопление, умный дом",
+};
+
 export const INSPECTION_RESULT_LABELS: Record<string, string> = {
   passed: "Принято",
   remarks: "Есть замечания",

@@ -46,7 +46,7 @@ TEMPLATES: dict[str, str] = {
     "camera_added": (
         "На объекте {address} подключили камеру. Она снимает, только если вы её включите: {url}"
     ),
-    "market_task": "Новая заявка на ремонт: {area}. Откликнитесь: {url}",
+    "market_task": "Новый заказ: {area}. Откликнитесь: {url}",
     "market_bid": "Новый отклик на ваш ремонт ({address}): {price}. Сравните отклики: {url}",
     "market_won": "Заказчик выбрал вас: {address}. Объект: {url}",
     "lux_requested": "Заказчик выбрал пакет «Люкс»: {address}. Назначьте менеджера: {url}",
@@ -66,6 +66,12 @@ TEMPLATES: dict[str, str] = {
     "curator_alert": "Куратор: {text} ({address}). {url}",
     "curator_note": "Заметка куратора по ремонту: {url}",
     "market_lost": "Заказчик выбрал другого подрядчика по заявке «{title}». Другие заявки: {url}",
+    "market_won_order": "Заказчик выбрал вас: «{title}». Адрес и телефон заказчика: {url}",
+    "contractor_replaced": (
+        "Заказчик сменил подрядчика на объекте {address}. Принятые и оплаченные этапы "
+        "остаются за вами. Причина: {reason}"
+    ),
+    "contractor_needed": "Нужен новый подрядчик на объект {address} (замена): {url}",
     "daily_reminder": "Пришлите фотоотчёт за сегодня по объекту {address}: {url}",
 }
 

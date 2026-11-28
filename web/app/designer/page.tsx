@@ -55,6 +55,11 @@ export default function DesignerPage() {
     <Shell wide>
       <h1>Дизайнерам и кураторам</h1>
       <ErrorNote text={error} />
+      {profile?.verified && (
+        <p>
+          Заказчики размещают заказы на дизайн-проект — откликайтесь на <Link href="/market">странице заказов</Link>.
+        </p>
+      )}
       <div className="split">
         <div>
           {me.is_platform_admin && <VerifyList onChanged={load} />}

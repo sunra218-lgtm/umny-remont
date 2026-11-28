@@ -35,9 +35,10 @@ STAGE_TRANSITIONS: dict[StrEnum, set[StrEnum]] = {
     _S.funding: {_S.ready, _S.frozen},
     _S.ready: {_S.in_progress, _S.frozen},
     # Этап без стоп-точки идёт сразу на приёмку, со стоп-точкой — через проверку технадзора.
-    _S.in_progress: {_S.inspection, _S.acceptance, _S.frozen},
-    _S.inspection: {_S.acceptance, _S.in_progress, _S.frozen},
-    _S.acceptance: {_S.accepted, _S.in_progress, _S.frozen},
+    # Назад в «готов к работе» — при замене подрядчика: деньги в резерве ждут нового.
+    _S.in_progress: {_S.inspection, _S.acceptance, _S.frozen, _S.ready},
+    _S.inspection: {_S.acceptance, _S.in_progress, _S.frozen, _S.ready},
+    _S.acceptance: {_S.accepted, _S.in_progress, _S.frozen, _S.ready},
     _S.accepted: {_S.paid, _S.frozen},
     _S.paid: set(),
     # После разбора спора этап возвращается в рабочий статус.
