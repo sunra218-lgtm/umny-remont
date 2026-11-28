@@ -116,6 +116,14 @@ class Settings(BaseSettings):
     phash_max_distance: int = 6
     device_signature_skew_s: int = 5 * 60
 
+    # Заявки с публичного сайта. Куда сразу переслать новую заявку (оба канала необязательны):
+    # адрес вебхука CRM (JSON POST) и/или Telegram-бот с чатом менеджеров.
+    leads_webhook_url: str | None = None
+    leads_telegram_bot_token: str | None = None
+    leads_telegram_chat_id: str | None = None
+    # Сколько заявок в час принимаем с одного IP: защита от спама формой.
+    leads_per_ip_per_hour: int = 10
+
     # Ограничение частоты запросов с одного IP (0 — выключено).
     rate_limit_per_minute: int = 300
     rate_limit_writes_per_minute: int = 60

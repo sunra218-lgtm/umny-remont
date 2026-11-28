@@ -12,6 +12,7 @@ from app.models.identity import (
     User,
 )
 from app.models.knowledge import DailyPlan, DailyPlanItem, EngineerQuestion, TechCard
+from app.models.leads import Lead
 from app.models.lux import FurnitureEvent, FurnitureItem, FurnitureOrder, FurnitureOrderItem
 from app.models.market import (
     ContractorProfile,
@@ -54,6 +55,7 @@ from app.models.work import (
 )
 
 __all__ = [
+    "Lead",
     "DesignMaterial",
     "DesignProject",
     "DesignRender",
