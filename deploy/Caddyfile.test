@@ -11,15 +11,24 @@
 		max_size 15MB
 	}
 
-	basic_auth {
-		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
-	}
-
-	handle /api/* {
-		reverse_proxy backend:8000
-	}
-	handle {
-		reverse_proxy web:3000
+	# Пароль спрашивается один раз: после входа браузер получает метку-куку на 30 дней.
+	# Без неё замок срабатывал на каждом запросе к API, потому что сайт шлёт в заголовке
+	# Authorization свой ключ входа и тем самым затирает пароль замка.
+	@locked not header_regexp Cookie (^|;\s*)stand_gate={$STAND_GATE_TOKEN}(;|$)
+	# route — чтобы шаги шли строго по порядку: сначала замок, потом сайт.
+	route {
+		route @locked {
+			basic_auth {
+				{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+			}
+			header +Set-Cookie "stand_gate={$STAND_GATE_TOKEN}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax"
+		}
+		handle /api/* {
+			reverse_proxy backend:8000
+		}
+		handle {
+			reverse_proxy web:3000
+		}
 	}
 
 	header -Server

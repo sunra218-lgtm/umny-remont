@@ -87,6 +87,8 @@ ENV
     "$DOMAIN" "$DOMAIN" "$PASS" > /root/umny-test-access.txt
   chmod 600 /root/umny-test-access.txt
 fi
+# Метка «пароль уже введён» для замка сайта (добавляется и в старые установки).
+grep -q '^STAND_GATE_TOKEN=' "$ENVF" || echo "STAND_GATE_TOKEN=$(openssl rand -hex 24)" >> "$ENVF"
 cat > /opt/umny-remont/update.sh <<'UPD'
 #!/usr/bin/env bash
 # Обновить стенд до свежего main

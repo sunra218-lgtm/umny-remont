@@ -11,6 +11,7 @@ services:
     environment:
       BASIC_AUTH_USER: ${BASIC_AUTH_USER}
       BASIC_AUTH_HASH: ${BASIC_AUTH_HASH}
+      STAND_GATE_TOKEN: ${STAND_GATE_TOKEN}
     volumes:
       - ./Caddyfile.test:/etc/caddy/Caddyfile:ro
   backend:
