@@ -1360,3 +1360,25 @@ label.file-btn:focus-within {
   align-items: flex-start;
   padding: var(--space) 0;
 }
+
+/* Готовые картинки комнат ещё и в разделе «Картинки»: раньше их было видно только в карточках
+   комнат выше, и казалось, что генерация ничего не дала. */
+.render-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: var(--space);
+}
+.render-gallery a {
+  display: grid;
+  gap: 4px;
+  color: var(--text);
+  text-decoration: none;
+}
+.render-gallery img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}

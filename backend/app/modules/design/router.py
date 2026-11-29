@@ -230,6 +230,9 @@ class RenderOut(BaseModel):
     status: str
     url: str | None
     error: str | None
+    # Картинка нарисована до последних правок дизайна: показываем её с пометкой, а не прячем —
+    # картинки платные, и после любой правки они раньше просто исчезали.
+    stale: bool = False
 
 
 class HandoffOut(BaseModel):
@@ -296,13 +299,26 @@ async def _out(
     by_id = {str(m.id): m for m in mats}
     org_id = flow.pricing_org(p, access)
     org = await db.get(Organization, org_id) if org_id else None
-    renders = (
+    all_renders = (
         await db.execute(
             select(DesignRender)
-            .where(DesignRender.project_id == p.id, DesignRender.version == p.version)
+            .where(DesignRender.project_id == p.id)
             .order_by(DesignRender.created_at)
         )
     ).scalars()
+    room_keys = {r["key"] for r in p.rooms}
+    latest: dict[str, DesignRender] = {}
+    older: dict[str, DesignRender] = {}
+    for r in all_renders:
+        if r.room_key not in room_keys:
+            continue
+        if r.version == p.version:
+            latest[r.room_key] = r
+        elif r.status == "done" and r.storage_key:
+            older[r.room_key] = r  # последняя готовая из прежних версий
+    renders = [
+        (r, False) for r in latest.values() if r.status != "failed" or r.room_key not in older
+    ] + [(r, True) for k, r in older.items() if k not in latest or latest[k].status == "failed"]
     return ProjectOut(
         id=p.id,
         object_id=p.object_id,
@@ -322,8 +338,9 @@ async def _out(
                 status=r.status,
                 url=signed_file_url("render", r.id, current.id) if r.storage_key else None,
                 error=r.error,
+                stale=stale,
             )
-            for r in renders
+            for r, stale in renders
         ],
         video_status=p.video_status,
         video_url=p.video_url,

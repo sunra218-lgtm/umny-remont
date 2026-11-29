@@ -69,7 +69,7 @@ export type DesignProject = {
   version: number;
   updated_at: string;
   can_edit: boolean;
-  renders: { room_key: string; status: string; url: string | null; error: string | null }[];
+  renders: { room_key: string; status: string; url: string | null; error: string | null; stale?: boolean }[];
   video_status: string | null;
   video_url: string | null;
   soul?: boolean;
