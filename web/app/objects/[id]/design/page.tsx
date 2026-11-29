@@ -448,6 +448,8 @@ function Rooms({
   const drawing = new Set(
     project.renders.filter((r) => r.status === "queued" || r.status === "running").map((r) => r.room_key),
   );
+  const stale = new Set(project.renders.filter((r) => r.stale).map((r) => r.room_key));
+  const failed = new Map(project.renders.filter((r) => r.status === "failed").map((r) => [r.room_key, r.error]));
 
   return (
     <section className="card">
@@ -465,7 +467,7 @@ function Rooms({
           const pick = (slot: string) => (sel[slot] ? byId.get(sel[slot]) : undefined);
           const render = renders.get(room.key);
           return (
-            <article key={room.key} className="boxed design-room">
+            <article key={room.key} id={`room-${room.key}`} className="boxed design-room">
               <h3>
                 {room.name} <span className="muted small">{qty(room.area)} м²</span>
               </h3>
@@ -475,13 +477,19 @@ function Rooms({
               ) : (
                 <RoomPreview room={room} pick={pick} />
               )}
-              {canDraw && project.can_edit && !render && (
+              {render && stale.has(room.key) && (
+                <p className="muted small">Картинка нарисована до ваших последних правок.</p>
+              )}
+              {failed.has(room.key) && !drawing.has(room.key) && (
+                <p className="error small">Картинка не получилась{failed.get(room.key) ? `: ${failed.get(room.key)}` : ""}</p>
+              )}
+              {canDraw && project.can_edit && (!render || stale.has(room.key)) && (
                 <p className="small">
                   {drawing.has(room.key) ? (
-                    <span className="muted">Рисуем картинку…</span>
+                    <span className="muted">Рисуем картинку, обычно 1–2 минуты…</span>
                   ) : (
                     <button type="button" className="secondary small" disabled={busy} onClick={() => onDraw(room.key)}>
-                      Нарисовать эту комнату
+                      {render ? "Нарисовать заново" : "Нарисовать эту комнату"}
                     </button>
                   )}
                 </p>
@@ -620,7 +628,9 @@ function Media({
   }
   const drawing = project.renders.filter((r) => r.status === "queued" || r.status === "running").length;
   const failed = project.renders.filter((r) => r.status === "failed").length;
-  const ready = new Set(project.renders.filter((r) => r.status !== "failed").map((r) => r.room_key));
+  const ready = new Set(project.renders.filter((r) => r.status !== "failed" && !r.stale).map((r) => r.room_key));
+  const names = new Map(project.rooms.map((r) => [r.key, r.name]));
+  const done = project.renders.filter((r) => r.url);
   const left = project.rooms.filter((r) => !ready.has(r.key)).length;
   return (
     <section className="card">
@@ -635,6 +645,17 @@ function Media({
             </button>
           )}{" "}
           {drawing > 0 && <span className="muted small">Рисуем: осталось {drawing}</span>}
+          {done.length > 0 && (
+            <span className="render-gallery">
+              {done.map((r) => (
+                <a key={r.room_key} href={`#room-${r.room_key}`} className="small">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={r.url as string} alt={names.get(r.room_key) ?? ""} loading="lazy" />
+                  {names.get(r.room_key)}
+                </a>
+              ))}
+            </span>
+          )}
           {failed > 0 && <span className="badge warn">не получилось: {failed}</span>}
         </p>
       )}

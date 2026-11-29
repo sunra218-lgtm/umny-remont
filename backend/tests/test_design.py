@@ -287,7 +287,9 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
     p = (
         await _put(client, f"{base}/rooms/kitc1/walls", w.customer, {"material_id": alt["id"]})
     ).json()
-    assert p["renders"] == [] and p["video_status"] is None
+    # Картинки платные: после правки они не пропадают, а помечаются устаревшими.
+    assert len(p["renders"]) == 6 and all(x["stale"] and x["url"] for x in p["renders"])
+    assert p["video_status"] is None
 
 
 async def test_http_clients() -> None:

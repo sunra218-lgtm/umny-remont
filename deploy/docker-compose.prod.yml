@@ -121,6 +121,9 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "app.jobs", "worker"]
     environment: *backend-env
+    # Картинки комнат рисует worker, а отдаёт backend: файлы должны лежать в общем томе.
+    volumes:
+      - media:/data/media
     depends_on:
       backend:
         condition: service_healthy
