@@ -25,8 +25,12 @@ type AiOut = {
   llm_active: string | null;
   image_active: string | null;
   openai_base_url: string;
+  openai_key_hint: string | null;
+  tunnel_from_admin: boolean;
   flux_base_url: string;
 };
+
+type Check = { ok: boolean; message: string; image_models: string[]; models_total: number; model_found: boolean | null };
 
 const LLM_CHOICES: [AiSettings["llm"], string][] = [
   ["auto", "Автоматически: YandexGPT, если нет — GigaChat"],
@@ -50,12 +54,17 @@ export function AiTab() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [tunnelUrl, setTunnelUrl] = useState("");
+  const [tunnelKey, setTunnelKey] = useState("");
+  const [check, setCheck] = useState<Check | null>(null);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     api<AiOut>("/admin/ai")
       .then((d) => {
         setData(d);
         setForm(d.settings);
+        setTunnelUrl(d.tunnel_from_admin ? d.openai_base_url : "");
       })
       .catch((err) => setError(errorText(err)));
   }, []);
@@ -75,6 +84,38 @@ export function AiTab() {
       setError(errorText(err));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function saveTunnel(clearKey = false) {
+    setError(null);
+    setDone(null);
+    setCheck(null);
+    setSaving(true);
+    try {
+      const d = await api<AiOut>("/admin/ai/tunnel", {
+        method: "PUT",
+        body: { base_url: tunnelUrl.trim() || null, key: tunnelKey.trim() || null, clear_key: clearKey },
+      });
+      setData(d);
+      setTunnelKey("");
+      setDone(clearKey ? "Ключ туннеля удалён." : "Туннель сохранён. Нажмите «Проверить», чтобы убедиться, что он работает.");
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runCheck() {
+    setChecking(true);
+    setCheck(null);
+    try {
+      setCheck(await api<Check>("/admin/ai/check", { method: "POST" }));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -155,6 +196,52 @@ export function AiTab() {
       </div>
 
       <section className="card">
+        <h3 style={{ marginTop: 0 }}>Туннель к OpenAI</h3>
+        <p className="muted small">
+          Адрес и ключ API-туннеля (например SmartAPI). Ключ хранится зашифрованным, после сохранения виден только его конец.
+        </p>
+        <label>
+          Адрес API (base URL)
+          <input
+            value={tunnelUrl}
+            onChange={(e) => setTunnelUrl(e.target.value)}
+            placeholder="https://…/v1"
+            inputMode="url"
+            autoComplete="off"
+          />
+        </label>
+        <label>
+          Ключ {data.openai_key_hint && <span className="muted small">(сейчас: {data.openai_key_hint})</span>}
+          <input
+            type="password"
+            value={tunnelKey}
+            onChange={(e) => setTunnelKey(e.target.value)}
+            placeholder={data.openai_key_hint ? "Оставьте пустым, чтобы не менять" : "sk-…"}
+            autoComplete="off"
+          />
+        </label>
+        <p className="actions">
+          <button type="button" className="primary" disabled={saving} onClick={() => void saveTunnel()}>
+            Сохранить туннель
+          </button>{" "}
+          <button type="button" className="secondary" disabled={checking || !data.openai_key_hint} onClick={() => void runCheck()}>
+            {checking ? "Проверяем…" : "Проверить"}
+          </button>{" "}
+          {data.openai_key_hint && (
+            <button type="button" className="link" disabled={saving} onClick={() => void saveTunnel(true)}>
+              Удалить ключ
+            </button>
+          )}
+        </p>
+        {check && (
+          <p className={check.ok && check.model_found ? "devnote" : "note-warn"}>
+            {check.message}
+            {check.ok && check.models_total > 0 && <span className="muted small"> Всего моделей у туннеля: {check.models_total}.</span>}
+          </p>
+        )}
+      </section>
+
+      <section className="card">
         <h3 style={{ marginTop: 0 }}>Подключение</h3>
         <div className="table-wrap">
           <table>
@@ -180,8 +267,8 @@ export function AiTab() {
           </table>
         </div>
         <p className="muted small">
-          Ключи вписываются в настройки сервера (файл .env), здесь их не видно. Адрес туннеля OpenAI: {data.openai_base_url}. Адрес
-          Flux: {data.flux_base_url}.
+          Ключ туннеля OpenAI вводится выше, остальные ключи — в настройках сервера (файл .env). Сейчас OpenAI идёт через:{" "}
+          {data.openai_base_url}. Адрес Flux: {data.flux_base_url}.
         </p>
       </section>
       <button type="submit" className="primary" disabled={saving}>

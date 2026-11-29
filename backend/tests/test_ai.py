@@ -261,3 +261,60 @@ async def test_render_fallback_to_yandexart(  # type: ignore[no-untyped-def]
         await jobs.process_renders(db)
         assert await jobs.process_renders(db) == n
     assert used == ["openai", "yandexart"] * n
+
+
+async def test_tunnel_in_admin(  # type: ignore[no-untyped-def]
+    client: AsyncClient,
+    admin: dict[str, str],
+    engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.models import SiteSetting
+    from app.modules.ai import router as ai_router
+
+    monkeypatch.setattr(get_settings(), "openai_api_key", None)
+    url = "/api/v1/admin/ai/tunnel"
+    body = {"base_url": "https://tunnel.example/v1", "key": "sk-smart-secret-1234"}
+    r = await client.put(url, json=body, headers={**admin, **idem()})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert "secret" not in json.dumps(out) and out["openai_key_hint"] == "…1234"
+    assert out["openai_base_url"] == "https://tunnel.example/v1" and out["tunnel_from_admin"]
+    assert {p["key"]: p["has_key"] for p in out["providers"]}["openai"]
+    # В базе ключ только зашифрованный.
+    async for db in get_session():
+        row = await db.get(SiteSetting, "ai_tunnel")
+        assert row is not None and "secret" not in json.dumps(row.value)
+        a = await ai.load(db)
+        assert ai.openai_key(a) == "sk-smart-secret-1234" and ai.image_chain(a)[0] == "openai"
+    # Сменить адрес, не трогая ключ; потом убрать ключ.
+    r = await client.put(url, json={"base_url": None}, headers={**admin, **idem()})
+    assert r.json()["openai_key_hint"] == "…1234"
+    assert r.json()["openai_base_url"] == "https://api.openai.com/v1"
+    bad = await client.put(url, json={"base_url": "http://x"}, headers={**admin, **idem()})
+    assert bad.status_code == 422
+    r = await client.put(url, json={"clear_key": True}, headers={**admin, **idem()})
+    assert r.json()["openai_key_hint"] is None
+
+    # Проверка туннеля: список моделей.
+    def models(request: httpx.Request) -> httpx.Response:
+        if request.headers["Authorization"] != "Bearer good":
+            return httpx.Response(401)
+        return httpx.Response(
+            200, json={"data": [{"id": "gpt-6.1"}, {"id": "gpt-image-2"}, {"id": "flux-dev"}]}
+        )
+
+    t = httpx.MockTransport(models)
+    ok = await ai_router.models_check("https://t/v1", "good", "gpt-image-2", transport=t)
+    assert ok.ok and ok.model_found and ok.image_models == ["flux-dev", "gpt-image-2"]
+    miss = await ai_router.models_check("https://t/v1", "good", "gpt-image-9", transport=t)
+    assert miss.ok and not miss.model_found and "flux-dev" in miss.message
+    assert not (await ai_router.models_check("https://t/v1", "bad", "x", transport=t)).ok
+    r = await client.post("/api/v1/admin/ai/check", headers={**admin, **idem()})
+    assert r.status_code == 200 and r.json() == {
+        "ok": False,
+        "message": "Ключ не задан",
+        "image_models": [],
+        "models_total": 0,
+        "model_found": None,
+    }

@@ -18,7 +18,7 @@ import httpx
 
 from app.core.config import get_settings
 from app.modules.ai import privacy
-from app.modules.ai.settings import FOREIGN, AiSettings
+from app.modules.ai.settings import FOREIGN, AiSettings, openai_base, openai_key
 
 ART_URL = "https://llm.api.cloud.yandex.net/foundationModels/v1/imageGenerationAsync"
 OPERATIONS_URL = "https://llm.api.cloud.yandex.net:443/operations/"
@@ -78,7 +78,7 @@ async def start(
     if provider == "openai":
         async with httpx.AsyncClient(timeout=180, transport=transport) as client:
             resp = await client.post(
-                f"{s.openai_base_url.rstrip('/')}/images/generations",
+                f"{openai_base(ai)}/images/generations",
                 json={
                     "model": ai.openai_model,
                     "prompt": prompt,
@@ -87,7 +87,7 @@ async def start(
                     "output_format": "jpeg",
                     "n": 1,
                 },
-                headers={"Authorization": f"Bearer {s.openai_api_key}"},
+                headers={"Authorization": f"Bearer {openai_key(ai)}"},
             )
             if resp.status_code == 400:
                 raise ImageError(_error_text(resp))
