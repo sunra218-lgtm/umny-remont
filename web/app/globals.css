@@ -1321,9 +1321,17 @@ label.file-btn:focus-within {
   display: flex;
   flex-direction: column;
   gap: var(--space);
-  max-height: 420px;
+  /* Окно разговора большое: ответы Миры бывают длинными, читать их в щёлке неудобно. */
+  min-height: 320px;
+  height: 60vh;
+  max-height: 640px;
   overflow-y: auto;
-  margin-bottom: calc(var(--space) * 2);
+  overscroll-behavior: contain;
+  padding: calc(var(--space) * 1.5);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: calc(var(--space) * 1.5);
 }
 .mira-msg {
   align-self: flex-start;
@@ -1345,9 +1353,67 @@ label.file-btn:focus-within {
   display: flex;
   gap: var(--space);
 }
-.mira-form input {
+.mira-form {
+  align-items: flex-end;
+}
+.mira-form textarea {
   flex: 1;
   min-width: 0;
+  min-height: 56px;
+  max-height: 220px;
+  resize: none;
+  font: inherit;
+  line-height: 1.45;
+  padding: var(--space) calc(var(--space) * 1.5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.mira-form button {
+  flex: none;
+}
+/* Мира на весь экран: на телефоне это обычный вид мессенджера. */
+.mira.full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--space) * 2);
+}
+.mira.full .mira-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 880px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.mira.full .mira-head {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+.mira.full .mira-msgs {
+  flex: 1;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+}
+@media (max-width: 640px) {
+  .mira-msgs {
+    height: 55vh;
+    min-height: 280px;
+  }
+  .mira-msg {
+    max-width: 92%;
+  }
 }
 .ai-grid {
   display: grid;
@@ -1381,4 +1447,282 @@ label.file-btn:focus-within {
   object-fit: cover;
   border-radius: 8px;
   border: 1px solid var(--border);
+}
+
+/* ---------- Дизайн-проект: вкладки, шаги-гармошка, просмотр ---------- */
+.design-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 calc(var(--space) * 2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.design-tabs button {
+  flex: 1;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 10px 12px;
+  border-radius: calc(var(--radius) - 4px);
+  min-height: 44px;
+}
+.design-tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.tab-count {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 20px;
+}
+.steps-tools {
+  display: flex;
+  gap: calc(var(--space) * 2);
+  justify-content: flex-end;
+  margin: 0 0 var(--space);
+}
+.card.step {
+  padding: 0;
+}
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) * 1.5);
+  width: 100%;
+  min-height: 56px;
+  padding: calc(var(--space) * 2) calc(var(--space) * 3);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.step-head:hover {
+  background: var(--bg);
+}
+.step-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 700;
+}
+.step-num.done {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+.step-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: calc(var(--space) * 1.5);
+  font-size: 18px;
+}
+.step-summary {
+  font-weight: 400;
+}
+.step-chevron {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin: -4px 4px 0;
+  transition: transform 0.15s ease;
+}
+.step.open .step-chevron {
+  transform: rotate(-135deg);
+  margin-top: 4px;
+}
+.step-chevron.right {
+  transform: rotate(-45deg);
+  margin-top: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-chevron {
+    transition: none;
+  }
+}
+.step-body {
+  padding: 0 calc(var(--space) * 3) calc(var(--space) * 3);
+}
+/* Внутри шага разделы остаются прежними, только без своей рамки и заголовка — заголовок уже в шапке шага. */
+.step-body > .card {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+.step-body > .card > h2:first-child {
+  display: none;
+}
+.card.step-link {
+  padding: 0;
+}
+
+.viewer-stage {
+  position: relative;
+  background: var(--bg);
+  border-radius: var(--radius);
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.viewer-stage img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 78vh;
+  object-fit: contain;
+}
+.viewer-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 30px;
+  line-height: 1;
+  padding: 0 0 4px;
+  cursor: pointer;
+}
+.viewer-nav:hover {
+  background: rgba(0, 0, 0, 0.65);
+}
+.viewer-nav.prev {
+  left: 12px;
+}
+.viewer-nav.next {
+  right: 12px;
+}
+.viewer-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: calc(var(--space) * 2);
+  flex-wrap: wrap;
+  margin-top: calc(var(--space) * 2);
+}
+.viewer-finish {
+  list-style: none;
+  padding: 0;
+  margin: var(--space) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px calc(var(--space) * 2);
+}
+.viewer-finish li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.viewer-thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-top: calc(var(--space) * 2);
+  padding-bottom: 4px;
+}
+.viewer-thumbs button {
+  flex: 0 0 120px;
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+.viewer-thumbs img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 2px solid transparent;
+}
+.viewer-thumbs button.on {
+  color: var(--text);
+}
+.viewer-thumbs button.on img {
+  border-color: var(--accent);
+}
+.viewer-missing {
+  margin-top: calc(var(--space) * 2);
+  padding-top: calc(var(--space) * 2);
+  border-top: 1px solid var(--border);
+}
+.viewer-empty {
+  text-align: center;
+  padding: calc(var(--space) * 4) 0;
+}
+@media (max-width: 640px) {
+  .step-head {
+    padding: calc(var(--space) * 1.5) calc(var(--space) * 2);
+  }
+  .step-title {
+    font-size: 16px;
+  }
+  .step-body {
+    padding: 0 calc(var(--space) * 2) calc(var(--space) * 2);
+  }
+  .viewer-nav {
+    width: 40px;
+    height: 40px;
+    font-size: 26px;
+  }
+  .viewer-nav.prev {
+    left: 6px;
+  }
+  .viewer-nav.next {
+    right: 6px;
+  }
+}
+/* Переход из «Просмотра» к комнате: заголовок не должен прятаться под закреплёнными вкладками. */
+.design-room {
+  scroll-margin-top: 80px;
+}
+/* В полноэкранном разговоре подсказки — одной прокручиваемой строкой, чтобы место ушло под сообщения. */
+.mira.full .chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  flex: none;
+  padding-bottom: 4px;
+}
+.mira.full .chip {
+  flex: none;
+}
+@media (max-width: 640px) {
+  .mira.full {
+    padding: calc(var(--space) * 1.5);
+  }
+  .mira.full .mira-chat {
+    margin-top: var(--space);
+    padding-top: var(--space);
+  }
 }

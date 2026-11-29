@@ -11,6 +11,7 @@ import { qty, rub } from "@/lib/format";
 import { ErrorNote, Loading, Shell } from "../../../components";
 import { BrigadePicker, HandoffPanel, MaterialPicker, type HandoffResult } from "../../../design-flow";
 import { DesignerChat } from "../../../designer-chat";
+import { DesignTabs, DesignViewer, Step, useDesignTab, useOpenSteps } from "../../../design-view";
 import { RoomDecor, SoulPanel, type Decor, type Soul } from "../../../soul";
 import {
   RoomPreview,
@@ -28,12 +29,6 @@ function locked(p: DesignProject | null): DesignProject | null {
   return p && p.soul && p.finalized_at ? { ...p, can_edit: false } : p;
 }
 
-const VIDEO_STATUS: Record<string, string> = {
-  processing: "Ролик готовится — обычно это занимает несколько часов",
-  done: "Ролик готов",
-  failed: "Ролик не получился, попробуйте заказать ещё раз",
-};
-
 /** Умный дизайн-проект: стиль → план БТИ → отделка по комнатам → стоимость → картинки и ролик. */
 export default function DesignPage() {
   const { id } = useParams<{ id: string }>();
@@ -48,6 +43,13 @@ export default function DesignPage() {
 
   const [decor, setDecor] = useState<Decor[]>([]);
   const [soul, setSoul] = useState<Soul | null>(null);
+  const [tab, setTab] = useDesignTab();
+  const steps = useOpenSteps(id, currentSteps(project ?? null));
+  const materials = useMemo(() => {
+    const m = new Map<string, DesignMaterial>();
+    for (const x of [...catalog, ...(project?.materials ?? [])]) m.set(x.id, x);
+    return m;
+  }, [catalog, project?.materials]);
 
   const apply = useCallback(
     async (p: DesignProject | null) => {
@@ -112,6 +114,19 @@ export default function DesignPage() {
   if (project === undefined || !info) return <Shell>{error ? <ErrorNote text={error} /> : <Loading />}</Shell>;
 
   const canEdit = project ? project.can_edit : true;
+  const pictures = project ? project.renders.filter((r) => r.url).length : 0;
+  const styleTitle = info.styles.find((s) => s.key === project?.style)?.title;
+  const totalArea = project ? project.rooms.reduce((s, r) => s + (Number(r.area) || 0), 0) : 0;
+  const drawRoom = (roomKey: string) =>
+    run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: { room_key: roomKey } }));
+  const orderVideo = () => run(() => api<DesignProject>(`/objects/${id}/design/video`, { method: "POST" }));
+
+  function editRoom(roomKey: string) {
+    setTab("project");
+    steps.show("rooms");
+    setTimeout(() => document.getElementById(`room-${roomKey}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  }
+
   return (
     <Shell wide>
       <p>
@@ -120,97 +135,210 @@ export default function DesignPage() {
       <h1>Дизайн-проект</h1>
       <ErrorNote text={error} />
       <DesignerChat objectId={id} refresh={`${project?.updated_at ?? ""}:${project?.pricing_org_id ?? ""}`} />
-      <StylePicker
-        info={info}
-        current={project?.style ?? null}
-        disabled={busy || !canEdit}
-        onPick={(style, roomsCount) =>
-          run(() => api<DesignProject>(`/objects/${id}/design`, { method: "PUT", body: { style, rooms_count: roomsCount } }))
-        }
-        isNew={!project}
-      />
-      {project && (
+      {project && <DesignTabs tab={tab} onTab={setTab} pictures={pictures} />}
+      {project && tab === "view" ? (
+        <DesignViewer
+          info={info}
+          project={project}
+          materials={materials}
+          busy={busy}
+          onDraw={drawRoom}
+          onDrawAll={() => run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: {} }))}
+          onVideo={orderVideo}
+          onEdit={editRoom}
+        />
+      ) : (
         <>
-          <SoulPanel
-            objectId={id}
-            styles={Object.fromEntries(info.styles.map((s) => [s.key, s.title]))}
-            rooms={project.rooms.map((r) => ({ key: r.key, name: r.name }))}
-            onChanged={load}
-          />
-          <PlanAndRooms
-            info={info}
-            project={project}
-            busy={busy}
-            onUpload={(file) => {
-              const form = new FormData();
-              form.append("plan", file);
-              return run(() => api<DesignProject>(`/objects/${id}/design/plan`, { method: "POST", form }));
-            }}
-            onSave={(rooms) =>
-              run(() => api<DesignProject>(`/objects/${id}/design/rooms`, { method: "PUT", body: { rooms } }))
-            }
-          />
-          <Rooms
-            info={info}
-            project={project}
-            catalog={catalog}
-            busy={busy}
-            decor={decor}
-            roomNotes={soul?.contract?.room_notes ?? {}}
-            onDecor={setDecor}
-            canDraw={!!info.renderer}
-            onDraw={(roomKey) =>
-              run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: { room_key: roomKey } }))
-            }
-            onChoose={(room, slot, materialId) =>
-              run(() =>
-                api<DesignProject>(`/objects/${id}/design/rooms/${room}/${slot}`, {
-                  method: "PUT",
-                  body: { material_id: materialId },
-                }),
-              )
-            }
-          />
-          {estimate && (
-            <EstimateView estimate={estimate}>
-              <BrigadePicker
-                objectId={id}
-                project={project}
-                estimate={estimate}
-                busy={busy}
-                onPick={(orgId) =>
-                  run(() => api<DesignProject>(`/objects/${id}/design/pricing`, { method: "PUT", body: { org_id: orgId } }))
-                }
-              />
-            </EstimateView>
+          {project && (
+            <p className="steps-tools">
+              <button type="button" className="link" onClick={() => steps.setAll(ALL_STEPS)}>
+                Развернуть все шаги
+              </button>
+              <button type="button" className="link" onClick={() => steps.setAll([])}>
+                Свернуть все
+              </button>
+            </p>
           )}
-          <Media
-            info={info}
-            project={project}
-            busy={busy}
-            onRenders={() => run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: {} }))}
-            onVideo={() => run(() => api<DesignProject>(`/objects/${id}/design/video`, { method: "POST" }))}
-          />
-          {estimate && (
-            <HandoffPanel
-              objectId={id}
-              project={project}
-              estimate={estimate}
-              busy={busy}
-              notes={handoffNotes}
-              onRun={() =>
-                run(async () => {
-                  const res = await api<HandoffResult>(`/objects/${id}/design/handoff`, { method: "POST", body: {} });
-                  setHandoffNotes(res.notes);
-                  return res.project;
-                })
+          <Step
+            num={1}
+            id="step-style"
+            title="Стиль"
+            done={!!project}
+            summary={styleTitle}
+            open={!project || steps.isOpen("style")}
+            onToggle={() => project && steps.toggle("style")}
+          >
+            <StylePicker
+              info={info}
+              current={project?.style ?? null}
+              disabled={busy || !canEdit}
+              onPick={(style, roomsCount) =>
+                run(() => api<DesignProject>(`/objects/${id}/design`, { method: "PUT", body: { style, rooms_count: roomsCount } }))
               }
+              isNew={!project}
             />
+          </Step>
+          {project && (
+            <>
+              <SoulPanel
+                objectId={id}
+                styles={Object.fromEntries(info.styles.map((s) => [s.key, s.title]))}
+                rooms={project.rooms.map((r) => ({ key: r.key, name: r.name }))}
+                onChanged={load}
+              />
+              <Step
+                num={2}
+                id="step-plan"
+                title="План и помещения"
+                done={!!project.plan_url}
+                summary={`${project.rooms.length} ${plural(project.rooms.length, "помещение", "помещения", "помещений")} · ${qty(totalArea.toFixed(1))} м²${project.plan_url ? " · план загружен" : ""}`}
+                open={steps.isOpen("plan")}
+                onToggle={() => steps.toggle("plan")}
+              >
+                <PlanAndRooms
+                  info={info}
+                  project={project}
+                  busy={busy}
+                  onUpload={(file) => {
+                    const form = new FormData();
+                    form.append("plan", file);
+                    return run(() => api<DesignProject>(`/objects/${id}/design/plan`, { method: "POST", form }));
+                  }}
+                  onSave={(rooms) =>
+                    run(() => api<DesignProject>(`/objects/${id}/design/rooms`, { method: "PUT", body: { rooms } }))
+                  }
+                />
+              </Step>
+              <Step
+                num={3}
+                id="step-rooms"
+                title="Отделка по комнатам"
+                summary={`${project.rooms.length} ${plural(project.rooms.length, "комната", "комнаты", "комнат")}${pictures ? ` · ${pictures} ${plural(pictures, "картинка", "картинки", "картинок")}` : ""}`}
+                open={steps.isOpen("rooms")}
+                onToggle={() => steps.toggle("rooms")}
+              >
+                <Rooms
+                  info={info}
+                  project={project}
+                  catalog={catalog}
+                  busy={busy}
+                  decor={decor}
+                  roomNotes={soul?.contract?.room_notes ?? {}}
+                  onDecor={setDecor}
+                  canDraw={!!info.renderer}
+                  onDraw={drawRoom}
+                  onChoose={(room, slot, materialId) =>
+                    run(() =>
+                      api<DesignProject>(`/objects/${id}/design/rooms/${room}/${slot}`, {
+                        method: "PUT",
+                        body: { material_id: materialId },
+                      }),
+                    )
+                  }
+                />
+                {pictures > 0 && (
+                  <p>
+                    <button type="button" className="secondary" onClick={() => setTab("view")}>
+                      Смотреть картинки крупно
+                    </button>
+                  </p>
+                )}
+              </Step>
+              {estimate && (
+                <Step
+                  num={4}
+                  id="step-cost"
+                  title="Сколько это будет стоить"
+                  summary={`${roughRub(estimate.low_kop)} – ${roughRub(estimate.high_kop)}${project.pricing_org_name ? ` · ${project.pricing_org_name}` : ""}`}
+                  open={steps.isOpen("cost")}
+                  onToggle={() => steps.toggle("cost")}
+                >
+                  <EstimateView estimate={estimate}>
+                    <BrigadePicker
+                      objectId={id}
+                      project={project}
+                      estimate={estimate}
+                      busy={busy}
+                      onPick={(orgId) =>
+                        run(() => api<DesignProject>(`/objects/${id}/design/pricing`, { method: "PUT", body: { org_id: orgId } }))
+                      }
+                    />
+                  </EstimateView>
+                </Step>
+              )}
+              <section className="card step-link">
+                <button type="button" className="step-head" onClick={() => setTab("view")}>
+                  <span className="step-num" aria-hidden="true">
+                    5
+                  </span>
+                  <span className="step-title">
+                    <b>Картинки и ролик</b>
+                    <span className="muted small step-summary">
+                      {pictures
+                        ? `${pictures} из ${project.rooms.length} комнат нарисовано · открыть просмотр`
+                        : "Открыть просмотр"}
+                    </span>
+                  </span>
+                  <span className="step-chevron right" aria-hidden="true" />
+                </button>
+              </section>
+              {estimate && (
+                <Step
+                  num={6}
+                  id="step-handoff"
+                  title="Смета и материалы"
+                  done={!!project.handoff?.order_id}
+                  summary={handoffSummary(project)}
+                  open={steps.isOpen("handoff")}
+                  onToggle={() => steps.toggle("handoff")}
+                >
+                  <HandoffPanel
+                    objectId={id}
+                    project={project}
+                    estimate={estimate}
+                    busy={busy}
+                    notes={handoffNotes}
+                    onRun={() =>
+                      run(async () => {
+                        const res = await api<HandoffResult>(`/objects/${id}/design/handoff`, { method: "POST", body: {} });
+                        setHandoffNotes(res.notes);
+                        return res.project;
+                      })
+                    }
+                  />
+                </Step>
+              )}
+            </>
           )}
         </>
       )}
     </Shell>
   );
+}
+
+const ALL_STEPS = ["style", "plan", "rooms", "cost", "handoff"];
+
+/** Какой шаг открыть, пока клиент сам ничего не сворачивал: тот, на котором он сейчас. */
+function currentSteps(p: DesignProject | null): string[] {
+  if (!p) return ["style"];
+  if (p.handoff?.estimate_id) return ["handoff"];
+  return ["rooms"];
+}
+
+function plural(n: number, one: string, few: string, many: string) {
+  const d = n % 10;
+  const dd = n % 100;
+  if (d === 1 && dd !== 11) return one;
+  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
+  return many;
+}
+
+function handoffSummary(p: DesignProject): string {
+  const h = p.handoff;
+  if (!h?.estimate_id) return "Собрать смету и корзину материалов";
+  if (h.order_id) return "Заказ материалов оформлен";
+  if (h.estimate_status === "approved") return "Смета утверждена";
+  return h.stale ? "Смета собрана, дизайн с тех пор менялся" : "Смета собрана";
 }
 
 function StylePicker({
@@ -598,80 +726,6 @@ function EstimateView({ estimate, children }: { estimate: DesignEstimate; childr
               </div>
             ),
         )}
-    </section>
-  );
-}
-
-function Media({
-  info,
-  project,
-  busy,
-  onRenders,
-  onVideo,
-}: {
-  info: DesignInfo;
-  project: DesignProject;
-  busy: boolean;
-  onRenders: () => void;
-  onVideo: () => void;
-}) {
-  if (!info.renderer && !info.video) {
-    return (
-      <section className="card">
-        <h2>5. Картинки и ролик</h2>
-        <p className="muted small">
-          Сейчас комнаты показаны схемой в цветах выбранной отделки. Фотореалистичные картинки и ролик «как это будет
-          выглядеть» появятся здесь, когда подключим сервисы.
-        </p>
-      </section>
-    );
-  }
-  const drawing = project.renders.filter((r) => r.status === "queued" || r.status === "running").length;
-  const failed = project.renders.filter((r) => r.status === "failed").length;
-  const ready = new Set(project.renders.filter((r) => r.status !== "failed" && !r.stale).map((r) => r.room_key));
-  const names = new Map(project.rooms.map((r) => [r.key, r.name]));
-  const done = project.renders.filter((r) => r.url);
-  const left = project.rooms.filter((r) => !ready.has(r.key)).length;
-  return (
-    <section className="card">
-      <h2>5. Картинки и ролик</h2>
-      {info.renderer && (
-        <p>
-          Каждая картинка платная, поэтому удобнее рисовать по одной: кнопка «Нарисовать эту комнату» есть у каждой
-          комнаты выше.{" "}
-          {project.can_edit && left > 0 && (
-            <button type="button" className="secondary" disabled={busy || drawing > 0} onClick={onRenders}>
-              Нарисовать все сразу: {left} {left === 1 ? "картинка" : left < 5 ? "картинки" : "картинок"}
-            </button>
-          )}{" "}
-          {drawing > 0 && <span className="muted small">Рисуем: осталось {drawing}</span>}
-          {done.length > 0 && (
-            <span className="render-gallery">
-              {done.map((r) => (
-                <a key={r.room_key} href={`#room-${r.room_key}`} className="small">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={r.url as string} alt={names.get(r.room_key) ?? ""} loading="lazy" />
-                  {names.get(r.room_key)}
-                </a>
-              ))}
-            </span>
-          )}
-          {failed > 0 && <span className="badge warn">не получилось: {failed}</span>}
-        </p>
-      )}
-      {info.video && (
-        <>
-          {project.video_status && <p>{VIDEO_STATUS[project.video_status] ?? project.video_status}</p>}
-          {project.video_url && (
-            <video className="design-video" src={project.video_url} controls preload="metadata" />
-          )}
-          {project.can_edit && project.video_status !== "processing" && (
-            <button type="button" disabled={busy} onClick={onVideo}>
-              {project.video_url ? "Заказать новый ролик" : "Заказать ролик"}
-            </button>
-          )}
-        </>
-      )}
     </section>
   );
 }
