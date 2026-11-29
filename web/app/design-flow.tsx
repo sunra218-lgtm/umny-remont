@@ -243,6 +243,7 @@ const ORDER_TEXT: Record<string, string> = {
   draft: "Менеджер закупок проверяет наличие и цены в магазине и пришлёт корзину вам на подтверждение.",
   proposed: "Корзина ждёт вашего подтверждения и оплаты в резерв.",
   confirmed: "Корзина подтверждена: оплатите её, чтобы менеджер оформил заказ.",
+  paid: "Корзина оплачена, деньги в резерве банка. Менеджер оформляет заказ в магазине.",
   ordered: "Материалы заказаны у магазина.",
   delivering: "Материалы едут на объект.",
   delivered: "Материалы доставлены и приняты.",
@@ -333,7 +334,7 @@ export function HandoffPanel({
       ))}
       {blocked && <p className="error">Часть выбранных товаров больше не продаётся. Замените их выше.</p>}
       {project.can_edit && (!h || h.stale || notes.length > 0) && (
-        <button type="button" disabled={busy || blocked} onClick={onRun}>
+        <button type="button" className="primary" disabled={busy || blocked} onClick={onRun}>
           {h ? "Собрать заново" : "Собрать смету и корзину материалов"}
         </button>
       )}

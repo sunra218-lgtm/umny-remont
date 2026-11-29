@@ -604,7 +604,7 @@ function Media({
       {info.renderer && (
         <p>
           {project.can_edit && (
-            <button type="button" disabled={busy || drawing > 0} onClick={onRenders}>
+            <button type="button" className="primary" disabled={busy || drawing > 0} onClick={onRenders}>
               {project.renders.length ? "Нарисовать заново" : "Нарисовать комнаты"}
             </button>
           )}{" "}

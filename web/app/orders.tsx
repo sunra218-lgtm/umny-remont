@@ -65,7 +65,10 @@ export function OrderCard({
             {order.supplier_name ?? "Закупка менеджером платформы"}
           </div>
         </div>
-        <span className={statusClass(order)}>{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
+        <span className={statusClass(order)}>
+          {ORDER_STATUS_LABELS[order.status === "confirmed" && order.payment?.status === "held" ? "paid" : order.status] ??
+            order.status}
+        </span>
       </header>
       <ul className="order-items">
         {order.items.map((i) => (

@@ -240,6 +240,7 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   draft: "Черновик корзины",
   proposed: "Ждёт подтверждения заказчика",
   confirmed: "Подтверждён, ждёт оплаты",
+  paid: "Оплачен в резерв, менеджер оформляет заказ",
   ordered: "Заказан у поставщика",
   delivering: "В доставке",
   delivered: "Доставлен",

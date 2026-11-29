@@ -118,7 +118,10 @@ function groupByStage(items: EstimateItem[], stages: Stage[]) {
       groups.set(key, { key, title: stage ? `${stage.seq}. ${stage.title}` : "Без этапа", seq: stage?.seq ?? 9999, items: [] });
     groups.get(key)!.items.push(item);
   }
-  return [...groups.values()].sort((a, b) => a.seq - b.seq);
+  const list = [...groups.values()].sort((a, b) => a.seq - b.seq);
+  // Смета из дизайн-проекта приходит без этапов: «Без этапа» клиенту ничего не говорит.
+  if (list.length === 1 && list[0].key === "none") list[0].title = "Работы и материалы";
+  return list;
 }
 
 function ItemRow({ item, editable, act }: { item: EstimateItem; editable: boolean; act: (fn: () => Promise<unknown>) => Promise<void> }) {

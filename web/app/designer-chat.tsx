@@ -134,7 +134,7 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
     <section className="card mira">
       <div className="mira-head">
         <MiraAvatar step={mira.step} steps={mira.steps} />
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: "1 1 180px" }}>
           <b>{mira.name}</b> <span className="muted small">· {mira.role}</span>
           <div className="muted small">
             {PHASES[mira.step]} · шаг {mira.step} из {mira.steps}

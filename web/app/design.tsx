@@ -292,7 +292,7 @@ export function DesignEntry({ obj }: { obj: RepairObject }) {
               <Link href={`/estimates/${project.handoff.estimate_id}`}>открыть смету</Link>
             </p>
           )}
-          <Link className="button" href={`/objects/${obj.id}/design`}>
+          <Link className="button primary" href={`/objects/${obj.id}/design`}>
             Открыть дизайн-проект
           </Link>
         </>
@@ -302,7 +302,7 @@ export function DesignEntry({ obj }: { obj: RepairObject }) {
             Выберите стиль и загрузите план БТИ — сервис подберёт отделку из каталога магазинов, покажет, как будут
             выглядеть комнаты, посчитает стоимость по ценам бригад и соберёт смету и корзину материалов.
           </p>
-          <Link className="button" href={`/objects/${obj.id}/design`}>
+          <Link className="button primary" href={`/objects/${obj.id}/design`}>
             Сделать дизайн-проект
           </Link>
         </>

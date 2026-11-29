@@ -376,7 +376,7 @@ export function RoomDecor({
   return (
     <div className="decor">
       {note && <p className="designer-note">«{note}»</p>}
-      <b className="small">Наполнение</b>
+      <b className="small">Наполнение</b>{" "}
       <ErrorNote text={error} />
       {items.length > 0 && (
         <ul className="list">

@@ -251,6 +251,14 @@ async def test_design_to_estimate_and_cart(  # type: ignore[no-untyped-def]
     r3 = (await post(client, f"{base}/handoff", w.customer, {})).json()
     assert r3["order_id"] is None and "ждёт вашего подтверждения" in r3["notes"][0]
 
+    # Заказчик подтвердил и оплатил корзину в резерв — дизайн больше не просит «оплатите».
+    oid = res["order_id"]
+    confirmed = (await post(client, f"/api/v1/purchase-orders/{oid}/confirm", w.customer)).json()
+    pid = confirmed["payment"]["id"]
+    await post(client, f"/api/v1/fake-bank/payments/{pid}/pay", w.customer, {})
+    h = (await client.get(base, headers=w.customer)).json()["handoff"]
+    assert h["order_status"] == "paid"
+
     # Подрядчик объекта выбран — работы считаются по его прайсу, выбрать другого нельзя.
     await client.put(
         f"/api/v1/objects/{w.object_id}/contractor",

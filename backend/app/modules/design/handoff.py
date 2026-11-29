@@ -26,6 +26,7 @@ from app.models import (
     Estimate,
     EstimateItem,
     Organization,
+    Payment,
     PriceItem,
     PurchaseOrder,
     PurchaseOrderItem,
@@ -36,6 +37,7 @@ from app.models.enums import (
     ObjectStatus,
     OrgRole,
     OrgType,
+    PaymentStatus,
     PurchaseOrderStatus,
 )
 from app.modules.catalog.pricelists import org_name
@@ -333,9 +335,25 @@ async def state(db: AsyncSession, p: DesignProject, access: ObjectAccess) -> Han
         estimate_status=estimates.estimate_status(e) if e else None,
         estimate_total_kop=(e.total_work_kop + e.total_material_kop + e.reserve_kop) if e else None,
         order_id=o.id if o else None,
-        order_status=o.status.value if o else None,
+        order_status=(await _order_state(db, o)) if o else None,
         order_total_kop=o.total_kop if o else None,
     )
+
+
+async def _order_state(db: AsyncSession, o: PurchaseOrder) -> str:
+    """Статус корзины для заказчика: подтверждённая и оплаченная в резерв — это «paid».
+
+    Иначе после оплаты дизайн-проект продолжал просить «оплатите корзину».
+    """
+    if o.status == PurchaseOrderStatus.confirmed:
+        held = await db.scalar(
+            select(func.count())
+            .select_from(Payment)
+            .where(Payment.purchase_order_id == o.id, Payment.status == PaymentStatus.held)
+        )
+        if held:
+            return "paid"
+    return o.status.value
 
 
 async def brigade_has_prices(db: AsyncSession, org_id: uuid.UUID) -> bool:

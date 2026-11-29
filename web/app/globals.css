@@ -506,18 +506,27 @@ textarea {
   background: var(--warn-soft);
   color: var(--text);
 }
-a.button {
+a.button,
+label.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 44px;
   padding: 0 calc(var(--space) * 2);
   border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--text);
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
+}
+a.button:hover,
+label.button:hover {
+  border-color: var(--text);
 }
 a.button.primary {
   background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
   font-weight: 600;
 }
@@ -1026,6 +1035,13 @@ audio {
 }
 .rooms-table td {
   min-width: 80px;
+}
+/* На телефоне таблица прокручивается вбок, а не обрезает «Гостиная» до «Гостин». */
+.rooms-table td:first-child {
+  min-width: 140px;
+}
+.rooms-table td:nth-child(2) {
+  min-width: 170px;
 }
 .design-rooms {
   display: grid;
