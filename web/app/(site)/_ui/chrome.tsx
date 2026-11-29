@@ -40,11 +40,11 @@ export function SiteHeader() {
               {n.label}
             </Link>
           ))}
-          {open && <Link href={cabinet}>{me ? "Мой кабинет" : "Войти"}</Link>}
+          {open && <a href={cabinet}>{me ? "Мой кабинет" : "Войти"}</a>}
         </nav>
-        <Link href={cabinet} className="btn btn-ghost btn-sm s-login" data-cta="header-login">
+        <a href={cabinet} className="btn btn-ghost btn-sm s-login" data-cta="header-login">
           {me ? "Мой кабинет" : "Войти"}
-        </Link>
+        </a>
         <button type="button" className="s-burger" aria-label={open ? "Закрыть меню" : "Открыть меню"} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           <Icon name={open ? "x" : "menu"} />
         </button>
@@ -78,7 +78,7 @@ export function SiteFooter() {
           </div>
           <div>
             <h4>Кабинет</h4>
-            <Link href="/login">Войти</Link>
+            <a href="/login">Войти</a>
             <Link href="/legal/personal-data">Персональные данные</Link>
           </div>
           <div>
