@@ -15,10 +15,18 @@
   --green: #10b981;
   --red: #ef6b5b;
   --radius: 14px;
-  --font: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --font: var(--brand-font, "Manrope"), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --wrap: 1200px;
+  /* Цвета тёмных блоков, которые остаются тёмными и внутри светлых секций */
+  --d-bg: var(--bg);
+  --d-bg-2: var(--bg-2);
+  --d-bg-3: var(--bg-3);
+  --d-text: var(--text);
+  --d-muted: var(--muted);
+  --d-gold: var(--gold);
+  --d-ink: var(--gold-ink);
 
   min-height: 100vh;
   background: var(--bg);
@@ -64,14 +72,16 @@
 .site h1 {
   font-size: clamp(36px, 6vw, 68px);
   line-height: 1.04;
-  letter-spacing: -0.035em;
-  font-weight: 700;
+  letter-spacing: var(--head-ls, -0.035em);
+  font-weight: var(--head-w, 700);
+  font-family: var(--brand-head, var(--font));
 }
 .site h2 {
   font-size: clamp(28px, 4vw, 44px);
   line-height: 1.1;
-  letter-spacing: -0.03em;
-  font-weight: 700;
+  letter-spacing: var(--head-ls, -0.03em);
+  font-weight: var(--head-w, 700);
+  font-family: var(--brand-head, var(--font));
 }
 .site h3 {
   font-size: 18px;
@@ -87,7 +97,7 @@
   color: var(--muted);
 }
 .site .gold {
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
 }
 
 .site .wrap {
@@ -116,7 +126,7 @@
   font-size: 12px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
   margin-bottom: 16px;
   display: block;
 }
@@ -138,7 +148,7 @@
   gap: 8px;
   min-height: 48px;
   padding: 0 22px;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 999px);
   border: 1px solid transparent;
   font: 600 15px/1 var(--font);
   text-decoration: none;
@@ -198,16 +208,6 @@
   letter-spacing: -0.02em;
   text-decoration: none;
   font-size: 17px;
-}
-.site .logo-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--gold);
-  display: grid;
-  place-items: center;
-  color: var(--gold-ink);
-  font: 800 14px/1 var(--mono);
 }
 .site .s-nav {
   display: flex;
@@ -384,7 +384,7 @@
   border-radius: 20px;
   overflow: hidden;
   border: 1px solid var(--line-2);
-  background: #15171c;
+  background: var(--d-bg-2);
   aspect-ratio: 4 / 3;
   touch-action: pan-y;
   user-select: none;
@@ -416,7 +416,7 @@
   margin: -22px 0 0 -22px;
   border-radius: 50%;
   background: var(--gold);
-  color: #14100a;
+  color: var(--gold-ink);
   display: grid;
   place-items: center;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
@@ -506,7 +506,7 @@
 }
 .site .card .num {
   font: 600 12px/1 var(--mono);
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
   letter-spacing: 0.08em;
   margin-bottom: 18px;
   display: block;
@@ -518,7 +518,7 @@
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--gold) 10%, transparent);
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
   margin-bottom: 18px;
 }
 .site .light .icon {
@@ -702,21 +702,22 @@
 .site .result {
   position: sticky;
   top: 88px;
-  background: linear-gradient(180deg, #171a21, #111318);
+  background: linear-gradient(180deg, var(--d-bg-3), var(--d-bg-2));
   border: 1px solid var(--line-2);
   border-radius: 20px;
   padding: 28px;
 }
 .site .light .result {
-  background: #0f1115;
-  color: #eceef1;
-  --muted: #9aa1ac;
+  background: var(--d-bg);
+  color: var(--d-text);
+  --muted: var(--d-muted);
   --line: rgba(255, 255, 255, 0.08);
   --line-2: rgba(255, 255, 255, 0.14);
-  --gold: #d9b382;
-  --gold-ink: #1a1408;
-  --text: #eceef1;
-  --bg-3: #191c24;
+  --gold: var(--d-gold);
+  --gold-text: var(--d-gold);
+  --gold-ink: var(--d-ink);
+  --text: var(--d-text);
+  --bg-3: var(--d-bg-3);
 }
 .site .total {
   font: 600 clamp(24px, 6.4vw, 40px)/1.1 var(--mono);
@@ -773,7 +774,7 @@
   border-color: color-mix(in srgb, var(--green) 40%, transparent);
 }
 .site .badge.gold {
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
   border-color: color-mix(in srgb, var(--gold) 40%, transparent);
 }
 
@@ -813,7 +814,7 @@
   color: var(--muted);
 }
 .site .compare-head .us {
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
 }
 @media (max-width: 860px) {
   .site .compare-head {
@@ -846,7 +847,7 @@
     padding: 12px;
   }
   .site .compare-row .us::before {
-    color: var(--gold);
+    color: var(--gold-text, var(--gold));
   }
 }
 
@@ -1065,7 +1066,7 @@
   background: color-mix(in srgb, var(--green) 12%, transparent);
 }
 .site .status.wait {
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
   background: color-mix(in srgb, var(--gold) 12%, transparent);
 }
 .site .status.next {
@@ -1089,7 +1090,7 @@
   position: relative;
   border-radius: 20px;
   border: 1px solid var(--line-2);
-  background: #0d1016;
+  background: var(--d-bg);
   overflow: hidden;
 }
 .site .plan svg {
@@ -1151,7 +1152,7 @@
 .site .step b {
   display: block;
   font: 600 13px/1 var(--mono);
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
   margin-bottom: 22px;
 }
 .site .step p {
@@ -1185,7 +1186,7 @@
   top: 50%;
   transform: translateY(-50%);
   font: 400 24px/1 var(--mono);
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
   transition: transform 0.25s var(--ease);
 }
 .site .faq details[open] summary::after {
@@ -1289,7 +1290,7 @@
 .site .chip[aria-pressed="true"] {
   border-color: var(--gold);
   background: color-mix(in srgb, var(--gold) 10%, transparent);
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
 }
 .site .done {
   text-align: center;
@@ -1327,8 +1328,8 @@
   padding: 0 20px 0 16px;
   border-radius: 999px;
   border: 1px solid var(--line-2);
-  background: #1a1d24;
-  color: #eceef1;
+  background: var(--d-bg-3);
+  color: var(--d-text);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1345,8 +1346,8 @@
   max-height: min(560px, calc(100vh - 120px));
   display: flex;
   flex-direction: column;
-  background: #14161c;
-  color: #eceef1;
+  background: var(--d-bg-2);
+  color: var(--d-text);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 18px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
@@ -1376,12 +1377,12 @@
   border-radius: 14px;
   font-size: 14px;
   line-height: 1.45;
-  background: #1f232b;
+  background: var(--d-bg-3);
 }
 .site .msg.me {
   align-self: flex-end;
   background: var(--gold);
-  color: #14100a;
+  color: var(--gold-ink);
 }
 .site .assist .quick {
   display: flex;
@@ -1392,7 +1393,7 @@
 .site .assist .quick button {
   border: 1px solid var(--line-2);
   background: transparent;
-  color: #eceef1;
+  color: var(--d-text);
   border-radius: 999px;
   padding: 7px 11px;
   font: 500 12.5px/1.2 var(--font);
@@ -1410,8 +1411,8 @@
   min-height: 42px;
   border-radius: 10px;
   border: 1px solid var(--line-2);
-  background: #0f1115;
-  color: #eceef1;
+  background: var(--d-bg);
+  color: var(--d-text);
   padding: 0 12px;
   font: 15px var(--font);
 }
@@ -1541,7 +1542,7 @@
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
 }
 .site .phone .ph-top {
-  background: #1f6f50;
+  background: var(--cab-accent, #1f6f50);
   color: #fff;
   padding: 18px 16px 14px;
   font-size: 13px;
@@ -1583,8 +1584,8 @@
   transition: background 0.2s, border-color 0.2s;
 }
 .site .phone li button[aria-pressed="true"] .ck {
-  background: #1f6f50;
-  border-color: #1f6f50;
+  background: var(--cab-accent, #1f6f50);
+  border-color: var(--cab-accent, #1f6f50);
 }
 .site .phone li button small {
   display: block;
@@ -1599,7 +1600,7 @@
   min-height: 46px;
   border: 0;
   border-radius: 12px;
-  background: #1f6f50;
+  background: var(--cab-accent, #1f6f50);
   color: #fff;
   font: 600 15px var(--font);
   cursor: pointer;
@@ -1746,7 +1747,7 @@
 }
 .site .flow b {
   font: 600 12px/1 var(--mono);
-  color: var(--gold);
+  color: var(--gold-text, var(--gold));
   display: block;
   margin-bottom: 10px;
 }
@@ -1798,71 +1799,6 @@
   outline-offset: 3px;
 }
 
-/* ─── Темы ─────────────────────────────────────────────────
-   Выбор — site.theme в data/site.ts. "titan" — значения по умолчанию выше.
-   Остальные — заготовки по вариантам фирменного стиля; уточняются, когда стиль выбран. */
-.site[data-theme="zen"] {
-  --bg: #1e1e1c;
-  --bg-2: #262624;
-  --bg-3: #30302d;
-  --text: #efece4;
-  --muted: #a9a69d;
-  --gold: #d6cfc2;
-  --gold-2: #e4dfd5;
-  --gold-ink: #1e1e1c;
-  --green: #8f9a86;
-}
-.site[data-theme="zen"] .light {
-  --bg: #efece4;
-  --bg-2: #f6f4ee;
-  --bg-3: #e4e0d6;
-  --text: #1e1e1c;
-  --muted: #6d7267;
-  --gold: #6d7267;
-  --gold-ink: #efece4;
-  --green: #5d6a55;
-}
-.site[data-theme="tide"] {
-  --bg: #0b2620;
-  --bg-2: #0e332a;
-  --bg-3: #154236;
-  --text: #f6f4ef;
-  --muted: #a9bab2;
-  --gold: #dde3e0;
-  --gold-2: #f6f4ef;
-  --gold-ink: #0e332a;
-  --green: #7fd1a8;
-}
-.site[data-theme="tide"] .light {
-  --bg: #f6f4ef;
-  --bg-2: #ffffff;
-  --bg-3: #e9ece9;
-  --text: #0e332a;
-  --muted: #6e857b;
-  --gold: #0e332a;
-  --gold-ink: #f6f4ef;
-  --green: #2f7a5d;
-}
-.site[data-theme="liquid"] {
-  --bg: #0b0c0e;
-  --bg-2: #131518;
-  --bg-3: #1c1f24;
-  --text: #e8ecef;
-  --muted: #8d939b;
-  --gold: #2d5bff;
-  --gold-2: #4a72ff;
-  --gold-ink: #ffffff;
-  --green: #3ddc97;
-}
-.site[data-theme="liquid"] .light {
-  --bg: #e8ecef;
-  --bg-2: #f6f8f9;
-  --bg-3: #dde2e6;
-  --text: #0b0c0e;
-  --muted: #5f656d;
-  --gold: #2d5bff;
-  --gold-ink: #ffffff;
-}
 .site .card .scene {
   border-radius: 0;
   border: 0;

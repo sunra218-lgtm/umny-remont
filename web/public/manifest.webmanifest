@@ -4,7 +4,14 @@
   "start_url": "/lite",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f7f5",
-  "theme_color": "#1f6f50",
-  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "background_color": "#ece8df",
+  "theme_color": "#141b2d",
+  "icons": [
+    {
+      "src": "/brand/faza/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }
