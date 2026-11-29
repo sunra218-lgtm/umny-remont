@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { api, errorText } from "@/lib/api";
 
@@ -72,10 +72,34 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
   const [mira, setMira] = useState<Designer | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [open, setOpen] = useState(false);
+  const [full, setFull] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  // Поле растёт вместе с текстом, чтобы длинный вопрос было видно целиком.
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [text, open]);
+
+  // На весь экран: страница под чатом не прокручивается, Esc возвращает обратно.
+  useEffect(() => {
+    if (!full) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", onKey);
+    field.current?.focus();
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [full]);
 
   useEffect(() => {
     setMsgs(loadHistory(objectId));
@@ -124,6 +148,14 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
     void ask(text);
   }
 
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // Enter — отправить, Shift+Enter — новая строка (на телефоне Enter просто переносит строку).
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
+      e.preventDefault();
+      void ask(text);
+    }
+  }
+
   function clear() {
     setMsgs([]);
     saveHistory(objectId, []);
@@ -131,7 +163,7 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
 
   if (!mira) return null;
   return (
-    <section className="card mira">
+    <section className={`card mira${open ? " open" : ""}${full ? " full" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? "Разговор с Мирой" : undefined}>
       <div className="mira-head">
         <MiraAvatar step={mira.step} steps={mira.steps} />
         <div style={{ flex: "1 1 180px" }}>
@@ -140,11 +172,26 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
             {PHASES[mira.step]} · шаг {mira.step} из {mira.steps}
           </div>
         </div>
-        <button type="button" className="secondary" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          {open ? "Свернуть" : msgs.length ? "Продолжить разговор" : "Спросить Миру"}
-        </button>
+        <div className="row">
+          {open && (
+            <button type="button" className="secondary" onClick={() => setFull((v) => !v)}>
+              {full ? "Обычный вид" : "На весь экран"}
+            </button>
+          )}
+          <button
+            type="button"
+            className={open ? "secondary" : "primary"}
+            onClick={() => {
+              setOpen((v) => !v);
+              setFull(false);
+            }}
+            aria-expanded={open}
+          >
+            {open ? "Свернуть" : msgs.length ? "Продолжить разговор" : "Спросить Миру"}
+          </button>
+        </div>
       </div>
-      <p className="mira-next">
+      <p className="mira-next" hidden={full}>
         <span className="muted small">Дальше: </span>
         {mira.next_step}
       </p>
@@ -171,10 +218,13 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
             <label className="sr-only" htmlFor={`mira-${objectId}`}>
               Вопрос Мире
             </label>
-            <input
+            <textarea
               id={`mira-${objectId}`}
+              ref={field}
+              rows={2}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={onKeyDown}
               placeholder="Например: что выбрать на пол в детскую?"
               maxLength={1000}
               disabled={busy}
