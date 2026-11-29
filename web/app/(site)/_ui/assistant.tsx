@@ -12,6 +12,7 @@ type Msg = { me: boolean; text: string; toForm?: boolean };
 
 // Быстрые ответы по готовым текстам сайта. Сложный вопрос помощник передаёт инженеру через заявку.
 const KEYWORDS: [RegExp, number][] = [
+  [/лучш|дешевл/i, 8],
   [/смет|вырас|дорож|переплат/i, 1],
   [/материал|закуп|чек|поставщ/i, 2],
   [/плох|подв|брак|замен|спор/i, 3],
@@ -19,6 +20,7 @@ const KEYWORDS: [RegExp, number][] = [
   [/онлайн|камер|далек|друг(ом|ой) город|контрол/i, 5],
   [/выезд|замер|эксперт/i, 6],
   [/гаранти/i, 7],
+  [/под ключ|всё в одном|все в одном/i, 9],
   [/скрыт|дефект|вскро/i, 0],
   [/плат|оплат|деньг|аванс|резерв/i, 1],
 ];
@@ -31,7 +33,7 @@ function priceAnswer(text: string): string {
 }
 
 function answer(text: string): Msg {
-  if (/стои|цен|сколько|бюджет|₽|руб/i.test(text) && !/выезд|замер/i.test(text)) return { me: false, text: priceAnswer(text) };
+  if (/стои|цен|сколько|бюджет|₽|руб/i.test(text) && !/выезд|замер|лучш|дешевл/i.test(text)) return { me: false, text: priceAnswer(text) };
   const hit = KEYWORDS.find(([re]) => re.test(text));
   if (hit) return { me: false, text: faq()[hit[1]].a };
   return { me: false, text: "На этот вопрос точно ответит инженер. Оставьте телефон — перезвоним или напишем в мессенджер.", toForm: true };

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { compareRows, faq, guarantees, pains, processSteps, site } from "@/data/site";
+import { compareRows, faq, guarantees, pains, priceReasons, processSteps, services, site } from "@/data/site";
 
 import { Assistant } from "./_ui/assistant";
 import { CabinetDemo } from "./_ui/cabinet";
@@ -11,8 +11,8 @@ import { LeadForm } from "./_ui/lead-form";
 import { XRay } from "./_ui/xray";
 
 export const metadata: Metadata = {
-  title: `${site.brand} — ремонт под ключ с оплатой только за принятые этапы`,
-  description: `${site.slogan}. ${site.subSlogan}. Деньги в резерве банка до приёмки этапа, ежедневные фото, технадзор скрытых работ. ${site.region}.`,
+  title: `${site.brand} — ремонт под ключ: от идеи до реализации в одном месте`,
+  description: `${site.slogan}. Ремонт под ключ с прозрачной сметой: оплата только за принятые работы, деньги в резерве банка, эксперты на каждом этапе, визуализация, ежедневные фото. ${site.region}.`,
 };
 
 function JsonLd() {
@@ -54,8 +54,12 @@ export default function ClientsPage() {
               <span className="gold">Платите только за принятое.</span>
             </h1>
             <p className="sub">
-              {site.subSlogan}. Деньги этапа лежат <b>в резерве в банке</b>, подрядчик получает их после приёмки. Каждый день —{" "}
-              <b>фото по чек-листу и камеры</b>, скрытые работы принимает технадзор, всё видно в личном кабинете.
+              {site.subSlogan}
+              <a href="#price-note" className="fn" aria-label="Что значит «лучшая цена»">
+                *
+              </a>
+              . Вы платите только за выполненные и принятые работы: деньги этапа лежат <b>в резерве в банке</b>, подрядчик получает их после
+              приёмки. Эксперты на замере и каждом этапе, <b>визуализация</b> до начала работ, <b>фото каждый день и камеры</b>.
             </p>
             <div className="cta-row">
               <ScrollButton to="calc" className="btn btn-gold" cta="hero-calc">
@@ -79,6 +83,9 @@ export default function ClientsPage() {
                 <span>выбор есть всегда</span>
               </div>
             </div>
+            <p className="fn-note" id="price-note">
+              * {site.priceFootnote}
+            </p>
           </div>
           <HeroVisual />
         </div>
@@ -99,6 +106,50 @@ export default function ClientsPage() {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* Всё в одном месте */}
+      <section className="block" id="services">
+        <div className="wrap">
+          <div className="head reveal">
+            <span className="eyebrow">Под ключ</span>
+            <h2>От идеи до реализации — в одном месте</h2>
+            <p className="lead">Не нужно искать отдельно дизайнера, прораба, технадзор и магазины. Всё собрано в одном личном кабинете.</p>
+          </div>
+          <div className="cards">
+            {services.map((v) => (
+              <div className="card reveal" key={v.title}>
+                <span className="icon">
+                  <Icon name={v.icon} />
+                </span>
+                <h3>{v.title}</h3>
+                <p>{v.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Цена */}
+      <section className="block light" id="price">
+        <div className="wrap">
+          <div className="head reveal">
+            <span className="eyebrow">Прозрачная цена</span>
+            <h2>Как мы держим лучшую цену*</h2>
+            <p className="lead">Каждый пункт вы проверяете сами в кабинете — не на словах, а в смете и сравнении.</p>
+          </div>
+          <div className="cards">
+            {priceReasons.map((r) => (
+              <div className="pain good reveal" key={r.title}>
+                <h3>{r.title}</h3>
+                <p>{r.text}</p>
+              </div>
+            ))}
+          </div>
+          <p className="fn-note" style={{ marginTop: 20 }}>
+            * {site.priceFootnote}
+          </p>
         </div>
       </section>
 

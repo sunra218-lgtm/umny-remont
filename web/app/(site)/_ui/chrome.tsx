@@ -53,6 +53,13 @@ export function SiteHeader() {
   );
 }
 
+/** Реквизиты продавца услуг (Закон «О защите прав потребителей», ст. 8–9). */
+function companyLine(): string {
+  const co = site.company;
+  if (!co.name) return "Реквизиты исполнителя будут опубликованы здесь до начала работ по договорам.";
+  return [co.name, co.inn && `ИНН ${co.inn}`, co.ogrn && `ОГРН ${co.ogrn}`, co.address].filter(Boolean).join(" · ");
+}
+
 export function SiteFooter() {
   const c = site.contacts;
   return (
@@ -64,7 +71,7 @@ export function SiteFooter() {
               <Logo />
             </div>
             <p>
-              {site.slogan}. {site.subSlogan}.
+              {site.slogan}. Ремонт под ключ с прозрачной сметой и оплатой только за принятые работы.
             </p>
             <p style={{ marginTop: 8 }}>{site.region}</p>
           </div>
@@ -79,7 +86,8 @@ export function SiteFooter() {
           <div>
             <h4>Кабинет</h4>
             <a href="/login">Войти</a>
-            <Link href="/legal/personal-data">Персональные данные</Link>
+            <Link href="/legal/personal-data">Политика персональных данных</Link>
+            <Link href="/legal/consent">Согласие на обработку данных</Link>
           </div>
           <div>
             <h4>Связаться</h4>
@@ -91,6 +99,8 @@ export function SiteFooter() {
           </div>
         </div>
         <p className="disclaimer">
+          {companyLine()}
+          <br />
           Цены и сроки на сайте — предварительный расчёт, не публичная оферта. Точную смету даёт инженер после замера, условия
           фиксируются в договоре. Демонстрационные экраны показывают, как работает платформа, на примерных данных.
         </p>

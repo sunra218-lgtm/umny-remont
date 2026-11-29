@@ -98,16 +98,18 @@ class LeadStatusIn(BaseModel):
 
 
 def _summary(lead: Lead) -> str:
+    """Текст для Telegram. Серверы Telegram за границей, поэтому имя, телефон, компанию и
+    комментарий сюда не кладём (152-ФЗ, локализация и трансграничная передача) — менеджер
+    открывает их в админке. Остаются только аудитория, страница и параметры расчёта."""
     lines = [
         f"Новая заявка с сайта: {AUDIENCE_TITLE.get(lead.audience, lead.audience)}",
-        f"{lead.name}, {lead.phone} ({CHANNEL_TITLE.get(lead.channel, lead.channel)})",
+        f"Способ связи: {CHANNEL_TITLE.get(lead.channel, lead.channel)}",
     ]
-    if lead.company:
-        lines.append(f"Компания: {lead.company}")
+    if lead.page:
+        lines.append(f"Страница: {lead.page}")
     for key, value in (lead.details or {}).items():
         lines.append(f"{key}: {value}")
-    if lead.message:
-        lines.append(lead.message)
+    lines.append("Имя и телефон — в админке, вкладка «Заявки с сайта».")
     return "\n".join(lines)
 
 
