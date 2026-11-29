@@ -76,6 +76,11 @@ services:
       DATABASE_URL: postgresql+asyncpg://umny:umny@db:5432/umny
       REDIS_URL: redis://redis:6379/0
       ENV: ${ENV:-dev}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      STORAGE_LOCAL_DIR: /data/media
+    # Картинки комнат рисует worker, а отдаёт backend: файлы должны лежать в общем томе.
+    volumes:
+      - media:/data/media
     depends_on:
       backend:
         condition: service_healthy
