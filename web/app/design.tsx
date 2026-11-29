@@ -19,6 +19,7 @@ export type DesignInfo = {
   plan_reader: boolean;
   renderer: boolean;
   video: boolean;
+  stores: string[];
 };
 
 export type DesignMaterial = {
@@ -36,6 +37,12 @@ export type DesignMaterial = {
   pack_size: number;
   pack_title: string | null;
   is_active: boolean;
+  source: string;
+  store_title: string | null;
+  url: string | null;
+  image_url: string | null;
+  in_stock: boolean;
+  price_updated_at: string | null;
 };
 
 export type DesignRoom = {
@@ -67,6 +74,35 @@ export type DesignProject = {
   video_url: string | null;
   soul?: boolean;
   finalized_at?: string | null;
+  pricing_org_id: string | null;
+  pricing_org_name: string | null;
+  pricing_locked: boolean;
+  handoff: DesignHandoff | null;
+  unavailable: string[];
+};
+
+/** Что собрано из дизайна: смета на утверждение и корзина материалов. */
+export type DesignHandoff = {
+  version: number | null;
+  at: string | null;
+  stale: boolean;
+  estimate_id: string | null;
+  estimate_status: "draft" | "submitted" | "approved" | null;
+  estimate_total_kop: number | null;
+  order_id: string | null;
+  order_status: string | null;
+  order_total_kop: number | null;
+};
+
+export type DesignBrigade = {
+  org_id: string;
+  name: string;
+  rating: number | null;
+  works_kop: number;
+  total_kop: number;
+  covered: number;
+  works_total: number;
+  chosen: boolean;
 };
 
 export type DesignLine = {
@@ -80,6 +116,8 @@ export type DesignLine = {
   pack_title: string | null;
   unit_price_kop: number;
   total_kop: number;
+  price_source: "brigade" | "platform" | "default" | "store";
+  store: string | null;
 };
 
 export type DesignEstimate = {
@@ -91,6 +129,11 @@ export type DesignEstimate = {
   high_kop: number;
   floor_area: number;
   wall_area: number;
+  pricing_org_id: string | null;
+  pricing_org_name: string | null;
+  works_by_brigade: number;
+  works_total: number;
+  warnings: string[];
 };
 
 /** Округление до тысяч для вилки: «≈ 1,2 млн ₽» читается легче, чем копейки. */
@@ -243,6 +286,12 @@ export function DesignEntry({ obj }: { obj: RepairObject }) {
               </span>
             </p>
           )}
+          {project.handoff?.estimate_status === "submitted" && project.handoff.estimate_id && (
+            <p className="note-warn small">
+              Смета из дизайна ждёт вашего утверждения:{" "}
+              <Link href={`/estimates/${project.handoff.estimate_id}`}>открыть смету</Link>
+            </p>
+          )}
           <Link className="button" href={`/objects/${obj.id}/design`}>
             Открыть дизайн-проект
           </Link>
@@ -250,8 +299,8 @@ export function DesignEntry({ obj }: { obj: RepairObject }) {
       ) : (
         <>
           <p>
-            Выберите стиль и загрузите план БТИ — сервис подберёт отделку из нашего каталога, покажет, как будут
-            выглядеть комнаты, и сразу посчитает примерную стоимость ремонта.
+            Выберите стиль и загрузите план БТИ — сервис подберёт отделку из каталога магазинов, покажет, как будут
+            выглядеть комнаты, посчитает стоимость по ценам бригад и соберёт смету и корзину материалов.
           </p>
           <Link className="button" href={`/objects/${obj.id}/design`}>
             Сделать дизайн-проект

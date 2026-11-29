@@ -361,6 +361,9 @@ async def add_item(
         price_item = await db.get(PriceItem, body.price_item_id)
         if price_item is None or not price_item.is_active:
             raise Problem(422, "price-item-not-found", "Позиция справочника не найдена")
+        # Строку чужого прайса взять нельзя: только справочник платформы или прайс подрядчика.
+        if price_item.org_id is not None and price_item.org_id != access.obj.contractor_org_id:
+            raise Problem(422, "price-item-not-found", "Позиция справочника не найдена")
         for key in ("category", "title", "unit", "unit_price_kop"):
             if data[key] is None:
                 data[key] = getattr(price_item, key)

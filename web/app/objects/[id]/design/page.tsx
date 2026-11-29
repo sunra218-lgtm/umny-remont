@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, errorText } from "@/lib/api";
 import { useRequireAuth } from "@/lib/auth";
 import { qty, rub } from "@/lib/format";
 
 import { ErrorNote, Loading, Shell } from "../../../components";
+import { BrigadePicker, HandoffPanel, MaterialPicker, type HandoffResult } from "../../../design-flow";
 import { RoomDecor, SoulPanel, type Decor, type Soul } from "../../../soul";
 import {
   RoomPreview,
@@ -42,6 +43,7 @@ export default function DesignPage() {
   const [estimate, setEstimate] = useState<DesignEstimate | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [handoffNotes, setHandoffNotes] = useState<string[]>([]);
 
   const [decor, setDecor] = useState<Decor[]>([]);
   const [soul, setSoul] = useState<Soul | null>(null);
@@ -163,7 +165,19 @@ export default function DesignPage() {
               )
             }
           />
-          {estimate && <EstimateView estimate={estimate} />}
+          {estimate && (
+            <EstimateView estimate={estimate}>
+              <BrigadePicker
+                objectId={id}
+                project={project}
+                estimate={estimate}
+                busy={busy}
+                onPick={(orgId) =>
+                  run(() => api<DesignProject>(`/objects/${id}/design/pricing`, { method: "PUT", body: { org_id: orgId } }))
+                }
+              />
+            </EstimateView>
+          )}
           <Media
             info={info}
             project={project}
@@ -171,6 +185,22 @@ export default function DesignPage() {
             onRenders={() => run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST" }))}
             onVideo={() => run(() => api<DesignProject>(`/objects/${id}/design/video`, { method: "POST" }))}
           />
+          {estimate && (
+            <HandoffPanel
+              objectId={id}
+              project={project}
+              estimate={estimate}
+              busy={busy}
+              notes={handoffNotes}
+              onRun={() =>
+                run(async () => {
+                  const res = await api<HandoffResult>(`/objects/${id}/design/handoff`, { method: "POST", body: {} });
+                  setHandoffNotes(res.notes);
+                  return res.project;
+                })
+              }
+            />
+          )}
         </>
       )}
     </Shell>
@@ -410,8 +440,10 @@ function Rooms({
     <section className="card">
       <h2>3. Отделка по комнатам</h2>
       <p className="muted small">
-        Всё подобрано из нашего каталога — эти же материалы привезёт закупка. Меняйте по вкусу: картинка и стоимость
-        пересчитаются сразу.
+        {info.stores.length > 0
+          ? `Всё подобрано из каталогов магазинов (${info.stores.join(", ")}) по текущим ценам — эти же материалы привезёт закупка.`
+          : "Всё подобрано из нашего каталога — эти же материалы привезёт закупка."}{" "}
+        Меняйте по вкусу: картинка и стоимость пересчитаются сразу.
       </p>
       <div className="design-rooms">
         {project.rooms.map((room) => {
@@ -432,9 +464,7 @@ function Rooms({
               )}
               <dl className="slots">
                 {Object.entries(info.room_slots[room.type] ?? {}).map(([slot, kinds]) => {
-                  const options = catalog
-                    .filter((m) => kinds.includes(m.kind))
-                    .sort((a, b) => Number(b.styles.includes(project.style)) - Number(a.styles.includes(project.style)) || a.price_kop - b.price_kop);
+                  const options = catalog.filter((m) => kinds.includes(m.kind));
                   const current = pick(slot);
                   return (
                     <div key={slot} className="slot">
@@ -444,25 +474,17 @@ function Rooms({
                         {pinned.includes(slot) && <span className="badge">ваш выбор</span>}
                       </dt>
                       <dd>
-                        {project.can_edit ? (
-                          <select
-                            aria-label={`${room.name}: ${info.slots[slot]}`}
-                            value={pinned.includes(slot) ? sel[slot] ?? "" : ""}
-                            disabled={busy}
-                            onChange={(e) => onChoose(room.key, slot, e.target.value || null)}
-                          >
-                            <option value="">По стилю: {current ? current.title : "нет в каталоге"}</option>
-                            {options.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.title} — {rub(m.price_kop)}/{m.unit}
-                                {m.styles.includes(project.style) ? "" : " (другой стиль)"}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span>{current?.title ?? "—"}</span>
-                        )}
-                        {current?.brand && <span className="muted small"> {current.brand}</span>}
+                        <MaterialPicker
+                          label={`${room.name}: ${info.slots[slot]}`}
+                          current={current}
+                          options={options}
+                          style={project.style}
+                          pinned={pinned.includes(slot)}
+                          unavailable={project.unavailable.includes(`${room.key}:${slot}`)}
+                          canEdit={project.can_edit}
+                          busy={busy}
+                          onChoose={(materialId) => onChoose(room.key, slot, materialId)}
+                        />
                       </dd>
                     </div>
                   );
@@ -484,7 +506,9 @@ function Rooms({
   );
 }
 
-function EstimateView({ estimate }: { estimate: DesignEstimate }) {
+const SOURCE: Record<string, string> = { brigade: "цена бригады", platform: "средняя цена", default: "ориентир" };
+
+function EstimateView({ estimate, children }: { estimate: DesignEstimate; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const groups: [string, DesignLine[]][] = [
     ["Чистовые материалы", estimate.lines.filter((l) => l.kind === "material" && l.group === "finish")],
@@ -498,11 +522,17 @@ function EstimateView({ estimate }: { estimate: DesignEstimate }) {
         {roughRub(estimate.low_kop)} – {roughRub(estimate.high_kop)}
       </p>
       <p>
-        Материалы: <b>{rub(estimate.materials_kop)}</b> · Работы умного ремонта: <b>{rub(estimate.works_kop)}</b>
+        Материалы: <b>{rub(estimate.materials_kop)}</b> · Работы: <b>{rub(estimate.works_kop)}</b>
       </p>
+      {estimate.warnings.map((w) => (
+        <p key={w} className="note-warn small">
+          {w}
+        </p>
+      ))}
+      {children}
       <p className="muted small">
-        Пол {qty(estimate.floor_area)} м², стены {qty(estimate.wall_area)} м². Это оценка по плану: точную смету составит
-        инженер после замера, разброс обычно ±15 %.
+        Пол {qty(estimate.floor_area)} м², стены {qty(estimate.wall_area)} м². Это оценка по плану: после замера
+        инженер уточнит объёмы, разброс обычно ±15 %.
       </p>
       <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Скрыть расчёт" : "Показать расчёт по позициям"}
@@ -519,6 +549,10 @@ function EstimateView({ estimate }: { estimate: DesignEstimate }) {
                       <span>
                         {l.title}
                         {l.room && <span className="muted small"> · {l.room}</span>}
+                        {l.store && <span className="muted small"> · {l.store}</span>}
+                        {l.kind === "work" && SOURCE[l.price_source] && (
+                          <span className="muted small"> · {SOURCE[l.price_source]}</span>
+                        )}
                         <br />
                         <span className="muted small">
                           {qty(l.qty)} {l.unit}

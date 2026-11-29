@@ -1,6 +1,6 @@
 from app.models.base import Base
 from app.models.cameras import Camera, CameraFrame
-from app.models.design import DesignMaterial, DesignProject, DesignRender
+from app.models.design import DesignMaterial, DesignProject, DesignRender, StoreFeed
 from app.models.identity import (
     AuditLog,
     AuthLink,
@@ -61,6 +61,7 @@ __all__ = [
     "DesignMaterial",
     "DesignProject",
     "DesignRender",
+    "StoreFeed",
     "CuratorSignal",
     "DesignDecor",
     "DesignerContract",

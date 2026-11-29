@@ -80,3 +80,32 @@ async def poll_videos(db: AsyncSession) -> int:
             log.warning("Ролик проекта %s: %s", p.id, exc)
         await db.commit()
     return ready
+
+
+FEED_EVERY = timedelta(hours=24)
+
+
+async def refresh_store_feeds(db: AsyncSession) -> int:
+    """Раз в сутки обновляет цены и наличие из фидов магазинов. Возвращает число обновлённых."""
+    from app.models import StoreFeed
+    from app.modules.design import stores
+
+    cutoff = utcnow() - FEED_EVERY
+    feeds = (
+        await db.execute(
+            select(StoreFeed).where(
+                StoreFeed.is_active.is_(True),
+                StoreFeed.url.is_not(None),
+                (StoreFeed.last_run_at.is_(None)) | (StoreFeed.last_run_at < cutoff),
+            )
+        )
+    ).scalars()
+    done = 0
+    for feed in list(feeds):
+        try:
+            await stores.refresh_feed(db, feed)
+            done += 1
+        except stores.FeedError as exc:
+            log.warning("Фид магазина %s не обновлён: %s", feed.code, exc)
+        await db.commit()
+    return done

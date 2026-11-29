@@ -16,7 +16,7 @@ class DesignMaterial(UUIDPk, Timestamps, Base):
 
     __tablename__ = "design_materials"
 
-    sku: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    sku: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     # laminate, parquet, porcelain, wall_tile, paint, stretch, door, plinth, light, sanitary
     kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
@@ -36,6 +36,34 @@ class DesignMaterial(UUIDPk, Timestamps, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    # Откуда позиция: platform — наш каталог, иначе код магазина из StoreFeed.
+    source: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="platform", server_default="platform", index=True
+    )
+    store_title: Mapped[str | None] = mapped_column(String(100))
+    url: Mapped[str | None] = mapped_column(String(500))
+    image_url: Mapped[str | None] = mapped_column(String(500))
+    in_stock: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    price_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class StoreFeed(UUIDPk, Timestamps, Base):
+    """Каталог строительного магазина: фид YML или файл Excel/CSV с товарами и ценами."""
+
+    __tablename__ = "store_feeds"
+
+    code: Mapped[str] = mapped_column(String(30), unique=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(100), nullable=False)
+    # Адрес фида (https). Без адреса каталог обновляют загрузкой файла.
+    url: Mapped[str | None] = mapped_column(String(500))
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # {added, updated, hidden, skipped, problems: [...]} или {error}
+    last_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class DesignProject(UUIDPk, Timestamps, Base):
@@ -71,6 +99,14 @@ class DesignProject(UUIDPk, Timestamps, Base):
     # Дизайн утверждён (в «Ремонте с душой» — после сдачи дизайнером и приёмки заказчиком).
     finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finalized_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Бригада, по чьему прайсу считаются работы (пока подрядчик объекта не выбран).
+    pricing_org_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    # Что собрано из дизайна: смета и корзина материалов, и по какой версии дизайна.
+    handoff_version: Mapped[int | None] = mapped_column(Integer)
+    handoff_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    handoff_org_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    estimate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("estimates.id"))
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("purchase_orders.id"))
 
 
 class DesignRender(UUIDPk, Timestamps, Base):

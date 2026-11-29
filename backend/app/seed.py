@@ -183,6 +183,27 @@ async def seed_design() -> int:
     return 0
 
 
+async def seed_store() -> int:
+    """Демо-магазин для стенда: каталог из app/seed_data/test_store.yml (без ссылок на сайт)."""
+    from pathlib import Path
+
+    from sqlalchemy import select
+
+    from app.models import StoreFeed
+    from app.modules.design import stores
+
+    async for db in get_session():
+        if await db.scalar(select(StoreFeed.id).limit(1)):
+            return 0
+        feed = StoreFeed(code="demo", title="Тестовый магазин отделки")
+        db.add(feed)
+        data = (Path(__file__).parent / "seed_data" / "test_store.yml").read_bytes()
+        st = await stores.import_offers(db, feed, stores.parse_yml(data))
+        await db.commit()
+        return st.added
+    return 0
+
+
 async def seed_lux() -> int:
     from app.modules.lux.service import seed_items
 
@@ -196,6 +217,8 @@ async def main() -> None:
     print(f"Витрина мебели: добавлено {added}")  # noqa: T201
     added = await seed_design()
     print(f"Каталог отделки: добавлено {added}")  # noqa: T201
+    added = await seed_store()
+    print(f"Тестовый магазин: добавлено {added} товаров")  # noqa: T201
     added = await seed_cards()
     print(f"Техкарты: добавлено {added}")  # noqa: T201
     added = await seed_catalog()

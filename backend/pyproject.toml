@@ -21,6 +21,8 @@ dependencies = [
   "boto3==1.38.27",
   # Запросы к внешним сервисам (Т-Банк, YandexGPT, мебель, логистика) — нужен и на сервере.
   "httpx==0.28.1",
+  # Безопасный разбор XML-фидов магазинов.
+  "defusedxml==0.7.1",
 ]
 
 [project.optional-dependencies]

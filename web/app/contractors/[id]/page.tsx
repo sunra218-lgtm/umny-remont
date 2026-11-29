@@ -11,6 +11,7 @@ import type { ContractorFull, ContractorKind, PortfolioWork } from "@/lib/types"
 
 import { ErrorNote, Loading, Shell } from "../../components";
 import { ContractorSummary, WorkTypes } from "../../market";
+import { PriceListPanel } from "../../pricelist";
 
 /** Профиль исполнителя: о себе, выполненные работы, фото, отзывы. Руководитель его редактирует. */
 export default function ContractorPage() {
@@ -65,6 +66,7 @@ export default function ContractorPage() {
             )}
           </section>
           {me.is_platform_admin && c.verified && <VipToggle c={c} onChanged={load} />}
+          <PriceListPanel orgId={c.org_id} />
           <Works c={c} onChanged={setC} />
           <Portfolio c={c} onChanged={setC} />
           <section className="card">
