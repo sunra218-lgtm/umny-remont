@@ -10,6 +10,7 @@ import { qty, rub } from "@/lib/format";
 
 import { ErrorNote, Loading, Shell } from "../../../components";
 import { BrigadePicker, HandoffPanel, MaterialPicker, type HandoffResult } from "../../../design-flow";
+import { DesignerChat } from "../../../designer-chat";
 import { RoomDecor, SoulPanel, type Decor, type Soul } from "../../../soul";
 import {
   RoomPreview,
@@ -118,6 +119,7 @@ export default function DesignPage() {
       </p>
       <h1>Дизайн-проект</h1>
       <ErrorNote text={error} />
+      <DesignerChat objectId={id} refresh={`${project?.updated_at ?? ""}:${project?.pricing_org_id ?? ""}`} />
       <StylePicker
         info={info}
         current={project?.style ?? null}

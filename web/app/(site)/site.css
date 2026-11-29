@@ -1338,6 +1338,8 @@
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 .site .assist {
+  --mira-bg: var(--bg-3);
+  --mira-moon: var(--gold);
   position: fixed;
   right: 20px;
   bottom: 88px;

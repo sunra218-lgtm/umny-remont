@@ -13,6 +13,7 @@ from app.core.redis import get_redis
 from app.modules.acts.router import router as acts_router
 from app.modules.admin.kpi import router as kpi_router
 from app.modules.admin.router import router as admin_router
+from app.modules.ai.router import router as ai_router
 from app.modules.auth.links import router as links_router
 from app.modules.auth.router import router as auth_router
 from app.modules.cameras.router import router as cameras_router
@@ -20,6 +21,7 @@ from app.modules.catalog.pricelists import router as pricelists_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.checklists.router import router as checklists_router
 from app.modules.daily.router import router as daily_router
+from app.modules.design.designer import router as designer_router
 from app.modules.design.router import router as design_router
 from app.modules.design.stores_router import router as stores_router
 from app.modules.disputes.router import router as disputes_router
@@ -91,6 +93,8 @@ def create_app() -> FastAPI:
     api.include_router(market_router)
     api.include_router(replace_router)
     api.include_router(stores_router)
+    api.include_router(designer_router)
+    api.include_router(ai_router)
     api.include_router(design_router)
     api.include_router(lux_router)
     api.include_router(soul_router)

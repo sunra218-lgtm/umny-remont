@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import json
 import uuid
 from datetime import datetime
 
@@ -23,6 +24,8 @@ from app.core.storage import get_storage, signed_file_url
 from app.domain.design import ROOM_SLOTS, ROOM_TYPES, SLOTS, STYLE_KEYS, STYLES
 from app.models import DesignMaterial, DesignProject, DesignRender, Organization, StoreFeed
 from app.models.enums import OrgRole
+from app.modules.ai import privacy
+from app.modules.ai import settings as ai_settings
 from app.modules.catalog.pricelists import org_name
 from app.modules.design import handoff as flow
 from app.modules.design import integrations as ext
@@ -98,6 +101,7 @@ class DesignInfo(BaseModel):
 
 @router.get("/design/info", response_model=DesignInfo, summary="Стили, комнаты и что подключено")
 async def info(current: Auth, db: DbSession) -> DesignInfo:
+    ai = await ai_settings.load(db)
     stores = (
         await db.execute(
             select(StoreFeed.title).where(StoreFeed.is_active.is_(True)).order_by(StoreFeed.title)
@@ -110,7 +114,7 @@ async def info(current: Auth, db: DbSession) -> DesignInfo:
         slots=SLOTS,
         room_slots=ROOM_SLOTS,
         plan_reader=ext.plan_reader_enabled(),
-        renderer=ext.renderer_enabled(),
+        renderer=bool(ai_settings.image_chain(ai)),
         video=ext.video_enabled(),
     )
 
@@ -601,7 +605,7 @@ async def order_renders(
     object_id: uuid.UUID, current: Auth, request: Request, db: DbSession
 ) -> ProjectOut:
     p, access = await _editable(db, current, object_id)
-    if not ext.renderer_enabled():
+    if not ai_settings.image_chain(await ai_settings.load(db)):
         raise Problem(409, "renderer-off", "Нейросеть для картинок не подключена")
     existing = {
         r.room_key
@@ -628,7 +632,8 @@ async def order_renders(
                 room_key=room.key,
                 version=p.version,
                 status="queued",
-                prompt=ext.render_prompt(p.style, brief),
+                # Обезличенное описание комнаты; текст запроса собирается под сервис.
+                prompt=json.dumps(privacy.brief_for_ai(p.style, brief), ensure_ascii=False),
             )
         )
     audit(

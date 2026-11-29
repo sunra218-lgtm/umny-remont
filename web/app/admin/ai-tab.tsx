@@ -1,0 +1,192 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+
+import { api, errorText } from "@/lib/api";
+
+import { ErrorNote, Loading } from "../components";
+import { MiraAvatar } from "../designer-chat";
+
+type AiSettings = {
+  llm: "auto" | "yandexgpt" | "gigachat" | "off";
+  image: "auto" | "openai" | "flux" | "yandexart" | "preview";
+  yandex_model: string;
+  gigachat_model: string;
+  openai_model: string;
+  openai_quality: "low" | "medium" | "high";
+  flux_model: string;
+};
+
+type Provider = { key: string; title: string; kind: "llm" | "image"; abroad: boolean; has_key: boolean; note: string };
+
+type AiOut = {
+  settings: AiSettings;
+  providers: Provider[];
+  llm_active: string | null;
+  image_active: string | null;
+  openai_base_url: string;
+  flux_base_url: string;
+};
+
+const LLM_CHOICES: [AiSettings["llm"], string][] = [
+  ["auto", "Автоматически: YandexGPT, если нет — GigaChat"],
+  ["yandexgpt", "Только YandexGPT"],
+  ["gigachat", "Только GigaChat"],
+  ["off", "Без нейросети: подсказки по шагам"],
+];
+
+const IMAGE_CHOICES: [AiSettings["image"], string][] = [
+  ["auto", "Автоматически: OpenAI, если нет — YandexART"],
+  ["openai", "OpenAI gpt-image (запасной — YandexART)"],
+  ["flux", "Flux (запасной — YandexART)"],
+  ["yandexart", "Только YandexART"],
+  ["preview", "Без картинок: схема комнаты"],
+];
+
+/** Вкладка «Нейросети»: кто отвечает за Миру и кто рисует комнаты, какие версии моделей. */
+export function AiTab() {
+  const [data, setData] = useState<AiOut | null>(null);
+  const [form, setForm] = useState<AiSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api<AiOut>("/admin/ai")
+      .then((d) => {
+        setData(d);
+        setForm(d.settings);
+      })
+      .catch((err) => setError(errorText(err)));
+  }, []);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    setSaving(true);
+    setError(null);
+    setDone(null);
+    try {
+      const d = await api<AiOut>("/admin/ai", { method: "PUT", body: form });
+      setData(d);
+      setForm(d.settings);
+      setDone("Сохранено. Действует сразу для всех клиентов.");
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!data || !form) return error ? <ErrorNote text={error} /> : <Loading />;
+  const title = (key: string | null) => data.providers.find((p) => p.key === key)?.title ?? null;
+  const set = <K extends keyof AiSettings>(k: K, v: AiSettings[K]) => setForm({ ...form, [k]: v });
+
+  return (
+    <form onSubmit={save}>
+      <ErrorNote text={error} />
+      {done && <p className="devnote">{done}</p>}
+      <div className="ai-grid">
+        <section className="card">
+          <div className="mira-head">
+            <MiraAvatar step={3} steps={5} />
+            <div>
+              <h3 style={{ margin: 0 }}>Мира — виртуальный дизайнер</h3>
+              <p className="muted small" style={{ margin: 0 }}>
+                Сейчас отвечает: <b>{title(data.llm_active) ?? "без нейросети, по правилам"}</b>
+              </p>
+            </div>
+          </div>
+          <fieldset style={{ border: 0, padding: 0, marginTop: 16 }}>
+            <legend className="field-title">Кто отвечает в чате</legend>
+            {LLM_CHOICES.map(([key, label]) => (
+              <label key={key} className="ai-option">
+                <input type="radio" name="llm" checked={form.llm === key} onChange={() => set("llm", key)} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <label>
+            Версия YandexGPT
+            <input value={form.yandex_model} onChange={(e) => set("yandex_model", e.target.value)} />
+          </label>
+          <label>
+            Версия GigaChat
+            <input value={form.gigachat_model} onChange={(e) => set("gigachat_model", e.target.value)} />
+          </label>
+          <p className="muted small">Обе модели работают в России. Вопросы клиента уходят без телефонов, почты и адресов.</p>
+        </section>
+
+        <section className="card">
+          <h3 style={{ marginTop: 0 }}>Картинки комнат</h3>
+          <p className="muted small">
+            Сейчас рисует: <b>{title(data.image_active) ?? "никто — показываем схему комнаты"}</b>
+          </p>
+          <fieldset style={{ border: 0, padding: 0 }}>
+            <legend className="field-title">Кто рисует</legend>
+            {IMAGE_CHOICES.map(([key, label]) => (
+              <label key={key} className="ai-option">
+                <input type="radio" name="image" checked={form.image === key} onChange={() => set("image", key)} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <label>
+            Версия OpenAI (например gpt-image-2)
+            <input value={form.openai_model} onChange={(e) => set("openai_model", e.target.value)} />
+          </label>
+          <label>
+            Качество OpenAI
+            <select value={form.openai_quality} onChange={(e) => set("openai_quality", e.target.value as AiSettings["openai_quality"])}>
+              <option value="high">Высокое (дороже)</option>
+              <option value="medium">Среднее</option>
+              <option value="low">Черновое (дешевле)</option>
+            </select>
+          </label>
+          <label>
+            Версия Flux
+            <input value={form.flux_model} onChange={(e) => set("flux_model", e.target.value)} />
+          </label>
+          <p className="muted small">
+            За границу уходит только описание комнаты: тип, площадь, стиль и отделка из каталога. Адрес, имена, телефоны и фото
+            клиента не уходят никогда.
+          </p>
+        </section>
+      </div>
+
+      <section className="card">
+        <h3 style={{ marginTop: 0 }}>Подключение</h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Сервис</th>
+                <th>Где</th>
+                <th>Ключ на сервере</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.providers.map((p) => (
+                <tr key={p.key}>
+                  <td>
+                    {p.title}
+                    <div className="muted small">{p.note}</div>
+                  </td>
+                  <td>{p.abroad ? "За рубежом" : "Россия"}</td>
+                  <td>{p.has_key ? <span className="badge">есть</span> : <span className="badge warn">нет</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="muted small">
+          Ключи вписываются в настройки сервера (файл .env), здесь их не видно. Адрес туннеля OpenAI: {data.openai_base_url}. Адрес
+          Flux: {data.flux_base_url}.
+        </p>
+      </section>
+      <button type="submit" className="primary" disabled={saving}>
+        {saving ? "Сохраняем…" : "Сохранить"}
+      </button>
+    </form>
+  );
+}

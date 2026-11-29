@@ -8,6 +8,7 @@ from httpx import AsyncClient
 
 from app.core.config import get_settings
 from app.core.db import get_session
+from app.modules.ai import images
 from app.modules.design import integrations as ext
 from app.modules.design import jobs, service
 from app.modules.design.service import Room
@@ -199,7 +200,7 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
     monkeypatch.setattr(s, "yandex_api_key", "test-key")
     monkeypatch.setattr(s, "yandex_folder_id", "b1g")
     monkeypatch.setattr(s, "design_plan_reader", "yandex_ocr")
-    monkeypatch.setattr(s, "design_renderer", "yandexart")
+    monkeypatch.setattr(s, "ai_image", "yandexart")
     monkeypatch.setattr(s, "content_factory_url", "https://factory.example")
 
     sent: list[str] = []
@@ -207,9 +208,10 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
     async def fake_read(data: bytes, content_type: str) -> str:
         return EXPLICATION
 
-    async def fake_start(prompt: str, seed: int) -> str:
-        sent.append(prompt)
-        return f"op{len(sent)}"
+    async def fake_start(provider: str, stored: str, seed: int, ai: object) -> images.Started:
+        assert provider == "yandexart"
+        sent.append(images.prompt_for(provider, stored))
+        return images.Started(provider, op=f"ya:op{len(sent)}")
 
     async def fake_poll(op: str) -> bytes | None:
         return photo(7)
@@ -224,8 +226,8 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
         return "done", "https://factory.example/v/1.mp4"
 
     monkeypatch.setattr(ext, "read_plan", fake_read)
-    monkeypatch.setattr(ext, "start_render", fake_start)
-    monkeypatch.setattr(ext, "poll_render", fake_poll)
+    monkeypatch.setattr(images, "start", fake_start)
+    monkeypatch.setattr(images, "poll", fake_poll)
     monkeypatch.setattr(ext, "order_video", fake_order)
     monkeypatch.setattr(ext, "video_status", fake_status)
 
@@ -292,10 +294,6 @@ async def test_http_clients() -> None:
             return httpx.Response(
                 200, json={"result": {"textAnnotation": {"fullText": "Кухня 9,8"}}}
             )
-        if request.url.path.endswith("imageGenerationAsync"):
-            return httpx.Response(200, json={"id": "op-1"})
-        if "/operations/" in request.url.path:
-            return httpx.Response(200, json={"done": True, "response": {"image": "aGk="}})
         if request.url.path == "/jobs":
             return httpx.Response(200, json={"id": "j1"})
         return httpx.Response(200, json={"status": "done", "video_url": "http://insecure"})
@@ -307,8 +305,6 @@ async def test_http_clients() -> None:
     s.content_factory_url, s.content_factory_key = "https://factory.example/", "fk"
     try:
         assert await ext.read_plan(b"%PDF", "application/pdf", transport=t) == "Кухня 9,8"
-        assert await ext.start_render("x", 1, transport=t) == "op-1"
-        assert await ext.poll_render("op-1", transport=t) == b"hi"
         assert await ext.order_video({}, transport=t) == "j1"
         # Ссылку на ролик принимаем только https.
         assert await ext.video_status("j1", transport=t) == ("done", None)

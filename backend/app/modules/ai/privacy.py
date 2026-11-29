@@ -1,0 +1,123 @@
+"""Обезличивание перед отправкой в нейросети.
+
+За границу (OpenAI, Flux) уходит только описание интерьера, собранное из белого списка полей:
+тип комнаты (не её название — его пишет заказчик, там бывают имена), площадь, стиль и отделка
+из каталога. Адрес, ФИО, телефоны, почта и фото клиента не уходят никогда. На всякий случай
+текст ещё раз чистится от всего, похожего на контакты и адрес.
+
+В российские модели (YandexGPT, GigaChat) уходит вопрос клиента — тоже очищенный от контактов.
+"""
+
+import re
+from typing import Any
+
+from app.domain.design import ROOM_TYPES, STYLES
+
+PHONE = re.compile(
+    r"(?:\+7|\b8)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}"
+    r"|\+\d[\d\s\-()]{8,}\d"
+)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+URL = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+ADDRESS = re.compile(
+    r"\b(?:ул|улица|пр-?т|проспект|пер|переулок|ш|шоссе|наб|бульвар|б-р|д|дом|кв|квартира|корп|"
+    r"корпус|стр|строение|мкр|микрорайон)(?:\.\s*|\s+)(?:[\w\-]+\s+)?\d+[\w/\-]*",
+    re.IGNORECASE,
+)
+LONG_DIGITS = re.compile(r"(?<![#\w])\d{6,}")  # паспорт, СНИЛС, индекс, номер договора
+
+
+def scrub(text: str) -> str:
+    for rx, sub in ((EMAIL, "[почта]"), (URL, "[ссылка]"), (PHONE, "[телефон]")):
+        text = rx.sub(sub, text)
+    text = ADDRESS.sub("[адрес]", text)
+    return LONG_DIGITS.sub("[номер]", text)
+
+
+STYLE_EN = {
+    "scandi": "Scandinavian",
+    "minimal": "modern minimalist",
+    "loft": "industrial loft",
+    "neoclassic": "neoclassical",
+    "japandi": "Japandi",
+}
+ROOM_EN = {
+    "living": "living room",
+    "bedroom": "bedroom",
+    "kids": "kids room",
+    "kitchen": "kitchen",
+    "bathroom": "bathroom",
+    "toilet": "toilet room",
+    "hallway": "entrance hall",
+    "balcony": "glazed balcony",
+    "study": "home office",
+    "wardrobe": "walk-in closet",
+}
+SLOT_EN = {
+    "floor": "floor",
+    "walls": "walls",
+    "ceiling": "ceiling",
+    "door": "interior door",
+    "plinth": "skirting board",
+    "light": "lighting",
+    "sanitary": "sanitary ware",
+    "tile": "tiles",
+}
+PATTERN_EN = {
+    "plank": "plank layout",
+    "herringbone": "herringbone layout",
+    "tile30": "small 30 cm tiles",
+    "tile60": "60x60 cm tiles",
+    "tile120": "large-format 120 cm tiles",
+    "brick": "brick-like texture",
+    "paint": "matte paint",
+}
+
+
+def brief_for_ai(style: str, brief: dict[str, Any]) -> dict[str, Any]:
+    """Только то, что нужно нарисовать комнату. Ни одного поля из анкеты клиента."""
+    return {
+        "style": style if style in STYLE_EN else "minimal",
+        "room_type": brief["type"] if brief["type"] in ROOM_TYPES else "living",
+        "area_m2": round(float(brief["area_m2"]), 1),
+        "finishes": {
+            str(slot): {
+                "title": scrub(str(f["title"]))[:120],
+                "color": str(f["color"])[:7],
+                "pattern": str(f.get("pattern") or "none")[:20],
+            }
+            for slot, f in brief["finishes"].items()
+        },
+    }
+
+
+def prompt_ru(b: dict[str, Any]) -> str:
+    """Для YandexART: по-русски, коротко (до 500 знаков)."""
+    style = next((s["title"] for s in STYLES if s["key"] == b["style"]), b["style"]).lower()
+    parts = [f["title"].lower() for f in b["finishes"].values()]
+    text = (
+        f"Фотореалистичный интерьер, {ROOM_TYPES.get(b['room_type'], '').lower()} "
+        f"{b['area_m2']:g} м², стиль {style}. Отделка: {', '.join(parts)}. "
+        "Дневной свет, широкий угол, без людей и надписей."
+    )
+    return scrub(text)[:500]
+
+
+def prompt_en(b: dict[str, Any]) -> str:
+    """Для OpenAI и Flux: по-английски, с цветом и рисунком каждой отделки."""
+    lines = []
+    for slot, f in b["finishes"].items():
+        pattern = PATTERN_EN.get(f["pattern"])
+        extra = f", {pattern}" if pattern else ""
+        lines.append(f"- {SLOT_EN.get(slot, slot)}: {f['title']} (colour {f['color']}{extra})")
+    text = (
+        f"Photorealistic interior design photo of a {ROOM_EN.get(b['room_type'], 'room')} "
+        f"of about {b['area_m2']:g} square metres in a typical modern apartment, "
+        f"{STYLE_EN.get(b['style'], 'modern')} style.\n"
+        "Use exactly these finishing materials (product names are in Russian):\n"
+        + "\n".join(lines)
+        + "\nSoft natural daylight, eye-level wide-angle shot, realistic proportions and scale, "
+        "tasteful furniture matching the style, high detail. No people, no text, no logos, "
+        "no watermarks."
+    )
+    return scrub(text)[:3000]

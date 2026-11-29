@@ -1,8 +1,9 @@
-"""Фоновая работа умного дизайна: картинки комнат (YandexART) и статус роликов."""
+"""Фоновая работа умного дизайна: картинки комнат (OpenAI / Flux / YandexART) и статус роликов."""
 
 import logging
 from datetime import timedelta
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +11,8 @@ from app.core.ids import uuid7
 from app.core.security import utcnow
 from app.core.storage import get_storage
 from app.models import DesignProject, DesignRender
+from app.modules.ai import images
+from app.modules.ai import settings as ai_settings
 from app.modules.design import integrations as ext
 
 log = logging.getLogger(__name__)
@@ -20,8 +23,14 @@ BATCH = 10
 
 
 async def process_renders(db: AsyncSession) -> int:
-    """Запускает картинки в очереди и забирает готовые. Возвращает число готовых."""
-    if not ext.renderer_enabled():
+    """Запускает картинки в очереди и забирает готовые. Возвращает число готовых.
+
+    Рисует первый сервис из цепочки (выбор администратора, затем запасной YandexART). Если
+    сервис отказал по существу, картинку отдаём следующему; не осталось никого — «не получилось».
+    """
+    ai = await ai_settings.load(db)
+    chain = ai_settings.image_chain(ai)
+    if not chain:
         return 0
     done = 0
     rows = (
@@ -35,24 +44,47 @@ async def process_renders(db: AsyncSession) -> int:
     now = utcnow()
     for r in list(rows):
         try:
-            if r.status == "queued":
-                r.operation_id = await ext.start_render(r.prompt, seed=r.id.int % 1_000_000)
-                r.status = "running"
-            elif now - r.updated_at > RENDER_TIMEOUT:
+            if now - r.updated_at > RENDER_TIMEOUT:
                 r.status, r.error = "failed", "Нейросеть не успела нарисовать"
-            elif r.operation_id:
-                image = await ext.poll_render(r.operation_id)
+            elif r.status == "queued":
+                image = await _start(r, chain, ai)
                 if image is not None:
-                    key = f"renders/{r.project_id}/{uuid7()}.jpg"
-                    await get_storage().put(key, image, "image/jpeg")
-                    r.storage_key, r.status = key, "done"
+                    await _save(r, image)
                     done += 1
-        except ext.IntegrationError as exc:
+            elif r.operation_id:
+                image = await images.poll(r.operation_id)
+                if image is not None:
+                    await _save(r, image)
+                    done += 1
+        except images.ImageError as exc:
             r.status, r.error = "failed", str(exc)[:300]
         except Exception as exc:  # noqa: BLE001 — сеть: попробуем на следующем круге
             log.warning("Картинка %s: %s", r.id, exc)
         await db.commit()
     return done
+
+
+async def _start(r: DesignRender, chain: list[str], ai: ai_settings.AiSettings) -> bytes | None:
+    """Первый сервис, который принял задание. Туннель лёг или ключ не подошёл — берём следующий."""
+    last: Exception | None = None
+    for provider in chain:
+        try:
+            started = await images.start(provider, r.prompt, r.id.int % 1_000_000, ai)
+        except (images.ImageError, httpx.HTTPError) as exc:
+            log.warning("Картинка %s: %s отказал: %s", r.id, provider, exc)
+            last = exc
+            continue
+        if started.image is not None:
+            return started.image
+        r.operation_id, r.status = started.op, "running"
+        return None
+    raise last or images.ImageError("Нет сервиса картинок")
+
+
+async def _save(r: DesignRender, image: bytes) -> None:
+    key = f"renders/{r.project_id}/{uuid7()}.jpg"
+    await get_storage().put(key, image, "image/jpeg")
+    r.storage_key, r.status = key, "done"
 
 
 async def poll_videos(db: AsyncSession) -> int:

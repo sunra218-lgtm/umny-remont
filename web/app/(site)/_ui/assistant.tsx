@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { MiraAvatar } from "../../designer-chat";
 import { assistantQuick, calculate, faq, range } from "@/data/site";
 
 import { scrollToId } from "./chrome";
@@ -39,7 +40,10 @@ function answer(text: string): Msg {
 export function Assistant() {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([
-    { me: false, text: "Здравствуйте! Отвечу на частые вопросы о ремонте и посчитаю ориентир бюджета. Выберите вопрос или напишите свой." },
+    {
+      me: false,
+      text: "Здравствуйте! Я Мира, виртуальный дизайнер Moonra. Отвечу на частые вопросы о ремонте и посчитаю ориентир бюджета. Выберите вопрос или напишите свой.",
+    },
   ]);
   const [text, setText] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -64,10 +68,12 @@ export function Assistant() {
   return (
     <>
       {open && (
-        <div className="assist" role="dialog" aria-label="Помощник по ремонту">
+        <div className="assist" role="dialog" aria-label="Мира, виртуальный дизайнер">
           <header>
-            <span className="dot" />
-            <b style={{ flex: 1 }}>Помощник по ремонту</b>
+            <MiraAvatar step={1} steps={2} size={28} />
+            <b style={{ flex: 1 }}>
+              Мира <span style={{ fontWeight: 400, opacity: 0.7 }}>· виртуальный дизайнер</span>
+            </b>
             <button type="button" className="chip" style={{ minHeight: 32, padding: "4px 8px" }} onClick={() => setOpen(false)} aria-label="Закрыть">
               <Icon name="x" size={16} />
             </button>
