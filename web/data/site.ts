@@ -19,8 +19,8 @@ export const site = {
   // ЗАПОЛНИТЬ: контакты. Пока пусто — на сайте только форма заявки.
   contacts: {
     phone: "+7 993 357-34-52" as string | null,
-    telegram: null as string | null, // например "https://t.me/umny_remont"
-    whatsapp: null as string | null, // например "https://wa.me/79990000000"
+    telegram: "https://t.me/+79933573452" as string | null,
+    whatsapp: "https://wa.me/79933573452" as string | null,
     email: "info@moonra.pro" as string | null,
   },
   // ЗАПОЛНИТЬ: гарантия на работы по договору, лет. null — пишем «срок указан в договоре».
