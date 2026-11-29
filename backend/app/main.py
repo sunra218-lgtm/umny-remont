@@ -35,6 +35,7 @@ from app.modules.orgs.router import router as orgs_router
 from app.modules.payments.router import router as payments_router
 from app.modules.procurement.router import router as procurement_router
 from app.modules.services.router import router as services_router
+from app.modules.site.router import router as site_router
 from app.modules.soul.curator import router as curator_router
 from app.modules.soul.router import router as soul_router
 from app.modules.techcards.router import router as techcards_router
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     api.include_router(disputes_router)
     api.include_router(procurement_router)
     api.include_router(leads_router)
+    api.include_router(site_router)
 
     @api.get("/health", tags=["system"], summary="Проверка работоспособности")
     async def health() -> dict[str, str]:

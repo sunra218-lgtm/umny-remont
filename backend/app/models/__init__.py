@@ -33,6 +33,7 @@ from app.models.money_flow import (
     PurchaseOrderItem,
     Signature,
 )
+from app.models.site import SiteSetting
 from app.models.soul import (
     CuratorSignal,
     DesignDecor,
@@ -57,6 +58,7 @@ from app.models.work import (
 )
 
 __all__ = [
+    "SiteSetting",
     "Lead",
     "DesignMaterial",
     "DesignProject",

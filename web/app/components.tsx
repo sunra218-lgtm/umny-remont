@@ -9,8 +9,8 @@ export function Header() {
   const { me, signOut } = useAuth();
   return (
     <header className="topbar">
-      <Link href={me ? (me.is_platform_admin ? "/admin" : "/objects") : "/"} className="brand">
-        Умный ремонт
+      <Link href={me ? (me.is_platform_admin ? "/admin" : "/objects") : "/"} className="brand" aria-label="Умный ремонт">
+        <span className="brand-logo" aria-hidden="true" />
       </Link>
       {me && (
         <nav className="topnav">

@@ -1,0 +1,41 @@
+"""Фирменный стиль: по умолчанию «Фаза», переключает только администратор."""
+
+from httpx import AsyncClient
+
+from tests.conftest import idem, login
+
+
+async def test_brand_default_and_switch(client: AsyncClient, admin: dict[str, str]) -> None:
+    r = await client.get("/api/v1/site/settings")
+    assert r.status_code == 200
+    assert r.json()["brand"] in ("faza", "ma", "tide", "titanium", "storony")
+
+    r = await client.put(
+        "/api/v1/admin/site/brand", json={"brand": "tide"}, headers={**admin, **idem()}
+    )
+    assert r.status_code == 200, r.text
+    assert (await client.get("/api/v1/site/settings")).json()["brand"] == "tide"
+
+    r = await client.put(
+        "/api/v1/admin/site/brand", json={"brand": "faza"}, headers={**admin, **idem()}
+    )
+    assert (await client.get("/api/v1/site/settings")).json()["brand"] == "faza"
+
+    audit = (
+        await client.get("/api/v1/admin/audit-logs?entity_type=site_setting", headers=admin)
+    ).json()["items"]
+    assert any(a["action"] == "brand_changed" for a in audit)
+
+
+async def test_brand_validation_and_access(client: AsyncClient, admin: dict[str, str]) -> None:
+    r = await client.put(
+        "/api/v1/admin/site/brand", json={"brand": "pink"}, headers={**admin, **idem()}
+    )
+    assert r.status_code == 422
+    r = await client.put("/api/v1/admin/site/brand", json={"brand": "ma"}, headers=idem())
+    assert r.status_code == 401
+    user = await login(client, "+79160000777")
+    r = await client.put(
+        "/api/v1/admin/site/brand", json={"brand": "ma"}, headers={**user, **idem()}
+    )
+    assert r.status_code == 403
