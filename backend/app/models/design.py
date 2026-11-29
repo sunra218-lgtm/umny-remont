@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -125,3 +125,21 @@ class DesignRender(UUIDPk, Timestamps, Base):
     operation_id: Mapped[str | None] = mapped_column(String(100))
     storage_key: Mapped[str | None] = mapped_column(String(300))
     error: Mapped[str | None] = mapped_column(String(300))
+
+
+class MiraMessage(UUIDPk, Base):
+    """Разговор с Мирой по объекту: у каждого участника свой, хранится уже очищенным от
+    телефонов, почты и адресов — чтобы Мира помнила разговор и после перезагрузки страницы."""
+
+    __tablename__ = "mira_messages"
+
+    object_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("objects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    role: Mapped[str] = mapped_column(String(10), nullable=False)  # user | assistant
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    by: Mapped[str | None] = mapped_column(String(20))  # кто ответил: tunnel, yandexgpt, rules…
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

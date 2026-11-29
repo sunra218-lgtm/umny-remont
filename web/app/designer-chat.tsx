@@ -20,7 +20,7 @@ export type Designer = {
 
 type Msg = { role: "user" | "assistant"; text: string };
 
-const QUICK = ["Что дальше?", "Сколько это будет стоить?", "Какой пол практичнее?", "Подходят ли цвета друг к другу?"];
+const QUICK = ["Что дальше?", "Сколько это будет стоить?", "Где можно сэкономить?", "Какие сроки?", "Какой пол практичнее?"];
 const PHASES = ["Идея", "Стиль выбран", "Комнаты на месте", "Отделка подобрана", "Бригада выбрана", "Проект собран"];
 
 /**
@@ -46,25 +46,12 @@ export function MiraAvatar({ step, steps, size = 44 }: { step: number; steps: nu
   );
 }
 
-function storeKey(objectId: string) {
-  return `mira:${objectId}`;
-}
-
-function loadHistory(objectId: string): Msg[] {
+/** Раньше разговор хранился в браузере; теперь его помнит сервер — старую копию убираем. */
+function forgetLocal(objectId: string) {
   try {
-    const raw = localStorage.getItem(storeKey(objectId));
-    const data = raw ? (JSON.parse(raw) as Msg[]) : [];
-    return Array.isArray(data) ? data.slice(-30) : [];
+    localStorage.removeItem(`mira:${objectId}`);
   } catch {
-    return [];
-  }
-}
-
-function saveHistory(objectId: string, msgs: Msg[]) {
-  try {
-    localStorage.setItem(storeKey(objectId), JSON.stringify(msgs.slice(-30)));
-  } catch {
-    /* без истории тоже работает */
+    /* ничего страшного */
   }
 }
 
@@ -101,8 +88,12 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
     };
   }, [full]);
 
+  // Мира помнит разговор на сервере: он виден и после перезагрузки, и с телефона.
   useEffect(() => {
-    setMsgs(loadHistory(objectId));
+    forgetLocal(objectId);
+    api<{ messages: Msg[] }>(`/objects/${objectId}/design/designer/history`)
+      .then((h) => setMsgs(h.messages.map((m) => ({ role: m.role, text: m.text }))))
+      .catch(() => setMsgs([]));
   }, [objectId]);
 
   // Шаг проекта меняется при каждой правке — обновляем знак и подсказку.
@@ -128,11 +119,9 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
     try {
       const res = await api<{ reply: string; step: number; next_step: string }>(`/objects/${objectId}/design/designer/chat`, {
         method: "POST",
-        body: { messages: next.slice(-12) },
+        body: { text: question },
       });
-      const done: Msg[] = [...next, { role: "assistant", text: res.reply }];
-      setMsgs(done);
-      saveHistory(objectId, done);
+      setMsgs([...next, { role: "assistant", text: res.reply }]);
       setMira((m) => (m ? { ...m, step: res.step, next_step: res.next_step } : m));
     } catch (err) {
       setError(errorText(err));
@@ -156,9 +145,13 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
     }
   }
 
-  function clear() {
-    setMsgs([]);
-    saveHistory(objectId, []);
+  async function clear() {
+    try {
+      await api(`/objects/${objectId}/design/designer/history`, { method: "DELETE" });
+      setMsgs([]);
+    } catch (err) {
+      setError(errorText(err));
+    }
   }
 
   if (!mira) return null;
@@ -235,11 +228,11 @@ export function DesignerChat({ objectId, refresh }: { objectId: string; refresh?
           </form>
           <p className="muted small">
             {mira.ai
-              ? "Мира — нейросеть. Оценка предварительная: точную смету даст инженер после замера."
+              ? "Мира — нейросеть, помнит ваш разговор по этому объекту. Цены называет только из проекта и сметы; точную смету даст инженер после замера."
               : "Мира пока подсказывает по шагам проекта; на сложные вопросы ответят куратор и инженер."}{" "}
             Не пишите сюда телефон и адрес — они не нужны.{" "}
             {msgs.length > 0 && (
-              <button type="button" className="link" onClick={clear}>
+              <button type="button" className="link" onClick={() => void clear()}>
                 Очистить разговор
               </button>
             )}
