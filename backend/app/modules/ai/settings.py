@@ -17,13 +17,14 @@ from app.models import SiteSetting
 KEY = "ai"
 TUNNEL_KEY = "ai_tunnel"
 
-Llm = Literal["auto", "yandexgpt", "gigachat", "off"]
+Llm = Literal["auto", "yandexgpt", "gigachat", "tunnel", "off"]
 Image = Literal["auto", "openai", "flux", "yandexart", "preview"]
 
-LLM_ORDER: tuple[str, ...] = ("yandexgpt", "gigachat")
+# В «auto» сначала российские модели, туннель — если их ключей нет.
+LLM_ORDER: tuple[str, ...] = ("yandexgpt", "gigachat", "tunnel")
 # Порядок «auto» для картинок: лучшее качество интерьеров → запасной в РФ → схема.
 IMAGE_ORDER: tuple[str, ...] = ("openai", "yandexart")
-FOREIGN: frozenset[str] = frozenset({"openai", "flux"})
+FOREIGN: frozenset[str] = frozenset({"openai", "flux", "tunnel"})
 
 MODEL = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9._:/-]+$")
 
@@ -35,6 +36,10 @@ class AiSettings(BaseModel):
     gigachat_model: str = MODEL
     openai_model: str = MODEL
     openai_quality: Literal["low", "medium", "high"] = "high"
+    # Текстовая модель туннеля для чата Миры (SmartAPI и другие OpenAI-совместимые).
+    tunnel_chat_model: str = Field(
+        default="gpt-4o-mini", min_length=1, max_length=80, pattern=r"^[A-Za-z0-9._:/-]+$"
+    )
     flux_model: str = MODEL
     _tunnel: "Tunnel" = PrivateAttr(default_factory=lambda: Tunnel())
 
@@ -136,6 +141,7 @@ def has_key(provider: str, ai: AiSettings | None = None) -> bool:
         "yandexart": bool(s.yandex_api_key and s.yandex_folder_id),
         "gigachat": bool(s.gigachat_auth_key),
         "openai": bool(openai_key(ai) if ai else s.openai_api_key),
+        "tunnel": bool(openai_key(ai) if ai else s.openai_api_key),
         "flux": bool(s.flux_api_key),
     }.get(provider, False)
 

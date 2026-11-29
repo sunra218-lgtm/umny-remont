@@ -1,5 +1,8 @@
-"""Языковые модели в РФ: YandexGPT (Яндекс Облако) и GigaChat (Сбер). Какая работает — выбирает
-администратор; если выбранная не ответила, пробуем следующую, а потом отвечаем без нейросети.
+"""Языковые модели: YandexGPT (Яндекс Облако) и GigaChat (Сбер) в РФ, а также любая текстовая
+модель OpenAI-совместимого туннеля (SmartAPI и т. п.). Какая работает — выбирает администратор;
+если выбранная не ответила, пробуем следующую, а потом отвечаем без нейросети.
+
+В туннель (за границу) текст уходит только после повторной очистки от контактов и адресов.
 
 Сообщения — список {"role": "user" | "assistant", "text": ...}; системный промпт отдельно.
 """
@@ -12,7 +15,8 @@ from dataclasses import dataclass
 import httpx
 
 from app.core.config import get_settings
-from app.modules.ai.settings import AiSettings, llm_chain
+from app.modules.ai.privacy import scrub
+from app.modules.ai.settings import AiSettings, llm_chain, openai_base, openai_key
 
 log = logging.getLogger(__name__)
 
@@ -121,6 +125,31 @@ async def _gigachat(
         return str(resp.json()["choices"][0]["message"]["content"]).strip()
 
 
+async def _tunnel(
+    ai: AiSettings,
+    system: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    max_tokens: int,
+    transport: httpx.AsyncBaseTransport | None,
+) -> str:
+    body = {
+        "model": ai.tunnel_chat_model,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "messages": [{"role": "system", "content": scrub(system)}]
+        + [{"role": m["role"], "content": scrub(m["text"])} for m in messages],
+    }
+    async with httpx.AsyncClient(timeout=40, transport=transport) as client:
+        resp = await client.post(
+            f"{openai_base(ai)}/chat/completions",
+            json=body,
+            headers={"Authorization": f"Bearer {openai_key(ai)}"},
+        )
+        resp.raise_for_status()
+        return str(resp.json()["choices"][0]["message"]["content"]).strip()
+
+
 async def complete(
     ai: AiSettings,
     system: str,
@@ -137,6 +166,8 @@ async def complete(
                 text = await _yandex(
                     ai.yandex_model, system, messages, temperature, max_tokens, transport
                 )
+            elif provider == "tunnel":
+                text = await _tunnel(ai, system, messages, temperature, max_tokens, transport)
             else:
                 text = await _gigachat(
                     ai.gigachat_model, system, messages, temperature, max_tokens, transport
