@@ -132,7 +132,10 @@ export default function LoginPage() {
               <label className="check">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                 <span>
-                  Соглашаюсь на <a href="/legal/personal-data">обработку персональных данных</a>
+                  Соглашаюсь на обработку персональных данных по{" "}
+                  <a href="/legal/personal-data" target="_blank" rel="noreferrer">
+                    политике
+                  </a>
                 </span>
               </label>
               <label className="check">

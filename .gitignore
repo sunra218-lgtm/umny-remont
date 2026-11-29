@@ -12,3 +12,4 @@ next-env.d.ts
 .env
 .DS_Store
 *.egg-info/
+dump.rdb

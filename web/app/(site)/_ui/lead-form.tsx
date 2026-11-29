@@ -251,11 +251,15 @@ export function LeadForm({ audience, submitLabel = "Отправить заяв�
       <label className="consent">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!(touched.consent && consentErr)} />
         <span>
-          Согласен на обработку персональных данных по{" "}
-          <Link href="/legal/personal-data" target="_blank">
-            политике
+          Даю{" "}
+          <Link href="/legal/consent" target="_blank">
+            согласие на обработку персональных данных
           </Link>
-          , чтобы со мной связались по заявке.
+          , чтобы со мной связались по заявке. Как мы храним данные —{" "}
+          <Link href="/legal/personal-data" target="_blank">
+            в политике
+          </Link>
+          .
           {touched.consent && consentErr && (
             <span className="err" style={{ display: "block" }}>
               {consentErr}

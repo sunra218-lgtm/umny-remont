@@ -147,7 +147,7 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 300
     rate_limit_writes_per_minute: int = 60
 
-    consent_text_version: str = "2026-11-v1"
+    consent_text_version: str = "2026-11-v2"
     idempotency_ttl_s: int = 24 * 3600
 
     @field_validator("cors_origins", "bootstrap_admin_phones", mode="before")
