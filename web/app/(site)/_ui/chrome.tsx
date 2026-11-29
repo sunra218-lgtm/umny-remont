@@ -57,7 +57,7 @@ export function SiteHeader() {
 function companyLine(): string {
   const co = site.company;
   if (!co.name) return "Реквизиты исполнителя будут опубликованы здесь до начала работ по договорам.";
-  return [co.name, co.inn && `ИНН ${co.inn}`, co.ogrn && `ОГРН ${co.ogrn}`, co.address].filter(Boolean).join(" · ");
+  return [co.name, co.inn && `ИНН ${co.inn}`, co.ogrn && `${co.name.startsWith("ИП") ? "ОГРНИП" : "ОГРН"} ${co.ogrn}`, co.address].filter(Boolean).join(" · ");
 }
 
 export function SiteFooter() {
