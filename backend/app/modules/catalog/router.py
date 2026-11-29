@@ -52,7 +52,8 @@ async def list_items(
 ) -> list[PriceItemOut]:
     if not current.memberships:
         raise Problem(403, "forbidden", "Справочник доступен сотрудникам организаций")
-    stmt = select(PriceItem)
+    # Общий справочник платформы; прайсы бригад — в /orgs/{id}/price-list.
+    stmt = select(PriceItem).where(PriceItem.org_id.is_(None))
     if not include_inactive:
         stmt = stmt.where(PriceItem.is_active.is_(True))
     if q:

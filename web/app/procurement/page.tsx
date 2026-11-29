@@ -10,6 +10,7 @@ import type { MaterialRequest, PurchaseOrder } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../components";
 import { OrderCard } from "../orders";
+import { StoresPanel } from "../stores";
 
 /** Закупки: менеджер платформы видит заявки прорабов и все заказы, поставщик — свои заказы. */
 export default function ProcurementPage() {
@@ -70,6 +71,7 @@ export default function ProcurementPage() {
         </div>
         {staff && (
           <div>
+            <StoresPanel />
             <section className="card">
               <h2>Заявки прорабов</h2>
               {requests.length === 0 ? (

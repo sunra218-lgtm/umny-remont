@@ -3,12 +3,14 @@
 import math
 import re
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.money import line_total_kop
 from app.domain.design import (
     ESTIMATE_SPREAD,
     KIND_RULES,
@@ -21,7 +23,8 @@ from app.domain.design import (
     STARTER_MATERIALS,
     WET,
 )
-from app.models import DesignMaterial, DesignProject, PriceItem
+from app.models import DesignMaterial, DesignProject, Organization
+from app.modules.catalog.pricelists import norm, org_name, org_prices, platform_prices
 
 DEFAULT_HEIGHT = 2.7
 DOOR_AREA = 1.7
@@ -175,6 +178,8 @@ def pick(
     """Материал под стиль; в разных комнатах стараемся не повторять одну краску."""
     styled = candidates(materials, room_type, slot, style)
     pool = styled or candidates(materials, room_type, slot)
+    # Что есть в наличии — в первую очередь.
+    pool = [m for m in pool if m.in_stock] or pool
     if not pool:
         return None
     if slot == "walls" and len(pool) > 1:
@@ -215,6 +220,13 @@ class Line(BaseModel):
     pack_title: str | None = None
     unit_price_kop: int
     total_kop: int
+    # Откуда цена работы: brigade — прайс бригады, platform — справочник, default — ориентир.
+    price_source: str = "default"
+    # Для чистовых материалов: позиция каталога, артикул и магазин — по ним собирается корзина.
+    material_id: str | None = None
+    sku: str | None = None
+    store: str | None = None
+    billed_qty: float | None = None  # сколько покупаем целыми упаковками
 
 
 class Estimate(BaseModel):
@@ -226,6 +238,11 @@ class Estimate(BaseModel):
     high_kop: int
     floor_area: float
     wall_area: float
+    pricing_org_id: uuid.UUID | None = None
+    pricing_org_name: str | None = None
+    works_by_brigade: int = 0  # сколько строк работ посчитано по прайсу бригады
+    works_total: int = 0
+    warnings: list[str] = Field(default_factory=list)
 
 
 def basis_qty(room: Room, basis: str) -> float:
@@ -240,28 +257,72 @@ def basis_qty(room: Room, basis: str) -> float:
     }[basis]
 
 
-async def _work_prices(db: AsyncSession) -> dict[str, int]:
-    rows = await db.execute(
-        select(PriceItem.title, PriceItem.unit_price_kop).where(PriceItem.is_active.is_(True))
-    )
-    return {t: p for t, p in rows.all()}
-
-
 def _r(x: float) -> float:
     return round(x, 2)
 
 
-async def estimate(db: AsyncSession, project: DesignProject) -> Estimate:
+def _line(qty: float, price_kop: int) -> int:
+    """Сумма строки так же, как в смете: по количеству с точностью до сотых."""
+    return line_total_kop(Decimal(str(_r(qty))), price_kop)
+
+
+class _Prices:
+    """Цена работы: прайс бригады → справочник платформы → ориентир по умолчанию."""
+
+    def __init__(self, brigade: dict[str, int], platform: dict[str, int]) -> None:
+        self.brigade, self.platform = brigade, platform
+
+    def work(self, title: str, default_rub: int) -> tuple[int, str]:
+        key = norm(title)
+        if key in self.brigade:
+            return self.brigade[key], "brigade"
+        if key in self.platform:
+            return self.platform[key], "platform"
+        return default_rub * 100, "default"
+
+    def material(self, title: str, default_rub: int) -> tuple[int, str]:
+        key = norm(title)
+        if key in self.platform:
+            return self.platform[key], "platform"
+        return default_rub * 100, "default"
+
+
+async def estimate(
+    db: AsyncSession, project: DesignProject, org_id: uuid.UUID | None = None
+) -> Estimate:
+    """Оценка по дизайну. Работы — по прайсу бригады org_id (если задан), иначе по справочнику."""
     rooms = [Room(**r) for r in project.rooms]
-    mats = {str(m.id): m for m in await active_materials(db)}
-    prices = await _work_prices(db)
+    ids = [uuid.UUID(mid) for sel in project.selections.values() for mid in sel.values()]
+    mats = (
+        {
+            str(m.id): m
+            for m in (
+                await db.execute(select(DesignMaterial).where(DesignMaterial.id.in_(ids)))
+            ).scalars()
+        }
+        if ids
+        else {}
+    )
+    prices = _Prices(await org_prices(db, org_id), await platform_prices(db))
+    org = await db.get(Organization, org_id) if org_id else None
     lines: list[Line] = []
+    warnings: list[str] = []
     tile_area = 0.0
     for room in rooms:
         for slot, mid in project.selections.get(room.key, {}).items():
             m = mats.get(mid)
             if m is None:
                 continue
+            if not m.is_active:
+                warnings.append(
+                    f"{room.name}, {SLOTS[slot].lower()}: «{m.title}» больше не продаётся — "
+                    "выберите замену"
+                )
+                continue
+            if not m.in_stock:
+                warnings.append(
+                    f"{room.name}, {SLOTS[slot].lower()}: «{m.title}» сейчас нет в наличии"
+                )
             rule = KIND_RULES[m.kind]
             base = basis_qty(room, rule["basis"])
             if base <= 0:
@@ -283,11 +344,16 @@ async def estimate(db: AsyncSession, project: DesignProject) -> Estimate:
                     packs=packs,
                     pack_title=m.pack_title,
                     unit_price_kop=m.price_kop,
-                    total_kop=round(billed * m.price_kop),
+                    total_kop=_line(billed, m.price_kop),
+                    price_source="store" if m.source != "platform" else "platform",
+                    material_id=str(m.id),
+                    sku=m.sku,
+                    store=m.store_title,
+                    billed_qty=_r(billed),
                 )
             )
             for title, unit, default_rub in KIND_WORKS[m.kind]:
-                price = prices.get(title, default_rub * 100)
+                price, source = prices.work(title, default_rub)
                 lines.append(
                     Line(
                         group="finish",
@@ -297,7 +363,8 @@ async def estimate(db: AsyncSession, project: DesignProject) -> Estimate:
                         qty=_r(base),
                         unit=unit,
                         unit_price_kop=price,
-                        total_kop=round(base * price),
+                        total_kop=_line(base, price),
+                        price_source=source,
                     )
                 )
     floor = sum(r.area for r in rooms)
@@ -314,7 +381,7 @@ async def estimate(db: AsyncSession, project: DesignProject) -> Estimate:
         qty = bases[basis] * k
         if qty <= 0:
             continue
-        price = prices.get(title, default_rub * 100)
+        price, source = prices.work(title, default_rub)
         lines.append(
             Line(
                 group="rough",
@@ -324,14 +391,15 @@ async def estimate(db: AsyncSession, project: DesignProject) -> Estimate:
                 qty=_r(qty),
                 unit=unit,
                 unit_price_kop=price,
-                total_kop=round(qty * price),
+                total_kop=_line(qty, price),
+                price_source=source,
             )
         )
     for title, unit, default_rub, basis, k in ROUGH_MATERIALS:
         qty = math.ceil(bases[basis] * k) if unit == "шт" else _r(bases[basis] * k)
         if qty <= 0:
             continue
-        price = prices.get(title, default_rub * 100)
+        price, source = prices.material(title, default_rub)
         lines.append(
             Line(
                 group="rough",
@@ -341,7 +409,9 @@ async def estimate(db: AsyncSession, project: DesignProject) -> Estimate:
                 qty=qty,
                 unit=unit,
                 unit_price_kop=price,
-                total_kop=round(qty * price),
+                total_kop=_line(qty, price),
+                price_source=source,
+                billed_qty=float(qty),
             )
         )
     mat = sum(x.total_kop for x in lines if x.kind == "material")
@@ -356,6 +426,11 @@ async def estimate(db: AsyncSession, project: DesignProject) -> Estimate:
         high_kop=round(total * (1 + ESTIMATE_SPREAD)),
         floor_area=_r(floor),
         wall_area=_r(walls),
+        pricing_org_id=org.id if org else None,
+        pricing_org_name=await org_name(db, org) if org else None,
+        works_by_brigade=sum(1 for x in lines if x.kind == "work" and x.price_source == "brigade"),
+        works_total=sum(1 for x in lines if x.kind == "work"),
+        warnings=warnings,
     )
 
 

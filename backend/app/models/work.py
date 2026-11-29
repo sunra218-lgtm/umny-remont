@@ -204,6 +204,10 @@ class PriceItem(UUIDPk, Timestamps, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
+    # Пусто — общий справочник платформы; иначе — прайс этой бригады (подрядчика).
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
 
 
 class EstimateItem(UUIDPk, Base):

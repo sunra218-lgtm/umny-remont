@@ -1,0 +1,366 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<yml_catalog date="2026-11-29 08:00">
+  <shop>
+    <name>Тестовый магазин отделки</name>
+    <company>Тестовый магазин (демо-данные для стенда)</company>
+    <currencies><currency id="RUR" rate="1"/></currencies>
+    <categories>
+      <category id="1">Напольные покрытия</category>
+      <category id="2" parentId="1">Ламинат</category>
+      <category id="3" parentId="1">Инженерная доска</category>
+      <category id="4">Плитка и керамогранит</category>
+      <category id="5" parentId="4">Керамогранит</category>
+      <category id="6" parentId="4">Настенная плитка</category>
+      <category id="7">Краски</category>
+      <category id="8">Двери межкомнатные</category>
+      <category id="9" parentId="1">Плинтусы</category>
+      <category id="10">Освещение</category>
+      <category id="11">Потолки</category>
+      <category id="12">Сантехника</category>
+      <category id="13">Клеи и смеси</category>
+      <category id="14">Фурнитура</category>
+    </categories>
+    <offers>
+      <offer id="1001" available="true">
+        <name>Ламинат 33 класс «Дуб беленый» 8 мм</name>
+        <vendor>Tarkett</vendor>
+        <price>2650</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>2</categoryId>
+        <param name="Площадь в упаковке, м²">2.13</param>
+        <param name="Единица измерения">упаковка</param>
+        <param name="Цвет">светлый дуб</param>
+      </offer>
+      <offer id="1002" available="true">
+        <name>Ламинат 33 класс «Дуб натуральный» 10 мм</name>
+        <vendor>Kronospan</vendor>
+        <price>2990</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>2</categoryId>
+        <param name="Площадь в упаковке, м²">2.05</param>
+        <param name="Единица измерения">упаковка</param>
+        <param name="Цвет">дуб</param>
+      </offer>
+      <offer id="1003" available="true">
+        <name>Ламинат 32 класс «Бетон серый»</name>
+        <vendor>Egger</vendor>
+        <price>2390</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>2</categoryId>
+        <param name="Площадь в упаковке, м²">1.99</param>
+        <param name="Единица измерения">упаковка</param>
+        <param name="Цвет">серый</param>
+      </offer>
+      <offer id="1004" available="true">
+        <name>Ламинат 34 класс «Дуб графит» 12 мм</name>
+        <vendor>Quick-Step</vendor>
+        <price>4490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>2</categoryId>
+        <param name="Площадь в упаковке, м²">1.84</param>
+        <param name="Единица измерения">упаковка</param>
+        <param name="Цвет">графит</param>
+      </offer>
+      <offer id="1005" available="false">
+        <name>Ламинат 33 класс «Орех классический»</name>
+        <vendor>Kastamonu</vendor>
+        <price>2190</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>2</categoryId>
+        <param name="Площадь в упаковке, м²">2.40</param>
+        <param name="Единица измерения">упаковка</param>
+        <param name="Цвет">орех</param>
+      </offer>
+      <offer id="1101" available="true">
+        <name>Инженерная доска дуб натур «Ёлочка» 14 мм</name>
+        <vendor>Coswick</vendor>
+        <price>6890</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>3</categoryId>
+        <param name="Площадь в упаковке, м²">1.22</param>
+        <param name="Единица измерения">упаковка</param>
+        <param name="Цвет">дуб</param>
+      </offer>
+      <offer id="1102" available="true">
+        <name>Инженерная доска дуб «Скандинавский» 15 мм</name>
+        <vendor>Upofloor</vendor>
+        <price>7990</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>3</categoryId>
+        <param name="Площадь в упаковке, м²">1.59</param>
+        <param name="Единица измерения">упаковка</param>
+        <param name="Цвет">светлый дуб</param>
+      </offer>
+      <offer id="1201" available="true">
+        <name>Керамогранит 60×60 «Бетон светлый» матовый</name>
+        <vendor>Kerama Marazzi</vendor>
+        <price>2390</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>5</categoryId>
+        <param name="Площадь в упаковке, м²">1.44</param>
+        <param name="Единица измерения">коробка</param>
+        <param name="Цвет">светло-серый</param>
+      </offer>
+      <offer id="1202" available="true">
+        <name>Керамогранит 120×60 «Мрамор белый» полированный</name>
+        <vendor>Italon</vendor>
+        <price>3990</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>5</categoryId>
+        <param name="Площадь в упаковке, м²">1.44</param>
+        <param name="Единица измерения">коробка</param>
+        <param name="Цвет">мрамор</param>
+      </offer>
+      <offer id="1203" available="true">
+        <name>Керамогранит 60×60 «Цемент антрацит»</name>
+        <vendor>Estima</vendor>
+        <price>1990</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>5</categoryId>
+        <param name="Площадь в упаковке, м²">1.44</param>
+        <param name="Единица измерения">коробка</param>
+        <param name="Цвет">антрацит</param>
+      </offer>
+      <offer id="1204" available="true">
+        <name>Керамогранит 20×120 «Дерево песочное»</name>
+        <vendor>Cersanit</vendor>
+        <price>2290</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>5</categoryId>
+        <param name="Площадь в упаковке, м²">1.2</param>
+        <param name="Единица измерения">коробка</param>
+        <param name="Цвет">песочный</param>
+      </offer>
+      <offer id="1301" available="true">
+        <name>Плитка настенная 30×60 белая матовая</name>
+        <vendor>Kerama Marazzi</vendor>
+        <price>1790</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>6</categoryId>
+        <param name="Площадь в упаковке, м²">1.44</param>
+        <param name="Единица измерения">коробка</param>
+        <param name="Цвет">белый</param>
+      </offer>
+      <offer id="1302" available="true">
+        <name>Плитка настенная 7,5×15 «Кабанчик» оливковый</name>
+        <vendor>Kerama Marazzi</vendor>
+        <price>2190</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>6</categoryId>
+        <param name="Площадь в упаковке, м²">0.5</param>
+        <param name="Единица измерения">коробка</param>
+        <param name="Цвет">оливковый</param>
+      </offer>
+      <offer id="1303" available="true">
+        <name>Плитка настенная 25×75 «Терракот» под кирпич</name>
+        <vendor>Golden Tile</vendor>
+        <price>1490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>6</categoryId>
+        <param name="Площадь в упаковке, м²">1.13</param>
+        <param name="Единица измерения">коробка</param>
+        <param name="Цвет">терракот</param>
+      </offer>
+      <offer id="1304" available="true">
+        <name>Плитка настенная 30×90 «Мрамор классик»</name>
+        <vendor>Laparet</vendor>
+        <price>2590</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>6</categoryId>
+        <param name="Площадь в упаковке, м²">1.08</param>
+        <param name="Единица измерения">коробка</param>
+        <param name="Цвет">мрамор</param>
+      </offer>
+      <offer id="1401" available="true">
+        <name>Краска интерьерная моющаяся «Белая дымка» 9 л</name>
+        <vendor>Tikkurila</vendor>
+        <price>5490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>7</categoryId>
+        <param name="Объём, л">9</param>
+        <param name="Цвет">белый</param>
+      </offer>
+      <offer id="1402" available="true">
+        <name>Краска интерьерная матовая «Шалфей» 9 л</name>
+        <vendor>Dulux</vendor>
+        <price>5990</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>7</categoryId>
+        <param name="Объём, л">9</param>
+        <param name="Цвет">шалфей</param>
+      </offer>
+      <offer id="1403" available="true">
+        <name>Краска интерьерная «Тёплый беж» 9 л</name>
+        <vendor>Little Greene</vendor>
+        <price>8990</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>7</categoryId>
+        <param name="Объём, л">9</param>
+        <param name="Цвет">бежевый</param>
+      </offer>
+      <offer id="1404" available="true">
+        <name>Краска интерьерная «Графит» 2,7 л</name>
+        <vendor>Tikkurila</vendor>
+        <price>2490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>7</categoryId>
+        <param name="Объём, л">2.7</param>
+        <param name="Цвет">графит</param>
+      </offer>
+      <offer id="1405" available="true">
+        <name>Краска интерьерная «Песочный лён» 9 л</name>
+        <vendor>Dulux</vendor>
+        <price>5490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>7</categoryId>
+        <param name="Объём, л">9</param>
+        <param name="Цвет">песочный</param>
+      </offer>
+      <offer id="1501" available="true">
+        <name>Дверь межкомнатная гладкая белая эмаль с коробкой</name>
+        <vendor>Волховец</vendor>
+        <price>15900</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>8</categoryId>
+        <param name="Цвет">белый</param>
+      </offer>
+      <offer id="1502" available="true">
+        <name>Дверь межкомнатная с филёнками «Классика» слоновая кость</name>
+        <vendor>Софья</vendor>
+        <price>21900</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>8</categoryId>
+        <param name="Цвет">слоновая кость</param>
+      </offer>
+      <offer id="1503" available="true">
+        <name>Дверь межкомнатная «Лофт» чёрная с остеклением</name>
+        <vendor>ProfilDoors</vendor>
+        <price>24900</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>8</categoryId>
+        <param name="Цвет">черный</param>
+      </offer>
+      <offer id="1504" available="true">
+        <name>Дверь межкомнатная шпон дуб натуральный</name>
+        <vendor>Ofram</vendor>
+        <price>18900</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>8</categoryId>
+        <param name="Цвет">дуб</param>
+      </offer>
+      <offer id="1601" available="true">
+        <name>Плинтус МДФ белый 80 мм, 2,4 м</name>
+        <vendor>Ultrawood</vendor>
+        <price>690</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>9</categoryId>
+        <param name="Длина, мм">2400</param>
+        <param name="Цвет">белый</param>
+      </offer>
+      <offer id="1602" available="true">
+        <name>Плинтус МДФ под покраску 100 мм, 2 м</name>
+        <vendor>Ultrawood</vendor>
+        <price>790</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>9</categoryId>
+        <param name="Длина, мм">2000</param>
+        <param name="Цвет">белый</param>
+      </offer>
+      <offer id="1603" available="true">
+        <name>Плинтус алюминиевый скрытый чёрный 2,7 м</name>
+        <vendor>Pro Design</vendor>
+        <price>1290</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>9</categoryId>
+        <param name="Длина, мм">2700</param>
+        <param name="Цвет">черный</param>
+      </offer>
+      <offer id="1701" available="true">
+        <name>Светильник точечный встраиваемый белый GU10</name>
+        <vendor>Arlight</vendor>
+        <price>890</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>10</categoryId>
+        <param name="Цвет">белый</param>
+      </offer>
+      <offer id="1702" available="true">
+        <name>Светильник трековый чёрный 20 Вт</name>
+        <vendor>Elektrostandard</vendor>
+        <price>2490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>10</categoryId>
+        <param name="Цвет">черный</param>
+      </offer>
+      <offer id="1703" available="true">
+        <name>Светильник подвесной «Японди» бамбук</name>
+        <vendor>Lussole</vendor>
+        <price>6490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>10</categoryId>
+        <param name="Цвет">песочный</param>
+      </offer>
+      <offer id="1704" available="true">
+        <name>Люстра «Неоклассика» латунь 5 плафонов</name>
+        <vendor>Maytoni</vendor>
+        <price>18900</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>10</categoryId>
+        <param name="Цвет">латунь</param>
+      </offer>
+      <offer id="1801" available="true">
+        <name>Натяжной потолок матовый белый (за м², с монтажом профиля)</name>
+        <vendor>MSD</vendor>
+        <price>490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>11</categoryId>
+        <param name="Единица измерения">м²</param>
+      </offer>
+      <offer id="1802" available="true">
+        <name>Натяжной потолок сатиновый тёплый белый (за м²)</name>
+        <vendor>Pongs</vendor>
+        <price>650</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>11</categoryId>
+        <param name="Единица измерения">м²</param>
+      </offer>
+      <offer id="1901" available="true">
+        <name>Комплект сантехники: подвесной унитаз, раковина с тумбой, смесители, душ</name>
+        <vendor>Cersanit</vendor>
+        <price>69900</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>12</categoryId>
+        <param name="Цвет">белый</param>
+      </offer>
+      <offer id="1902" available="true">
+        <name>Комплект для санузла «Классика»: унитаз, раковина на пьедестале, смесители латунь</name>
+        <vendor>Roca</vendor>
+        <price>112000</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>12</categoryId>
+        <param name="Цвет">латунь</param>
+      </offer>
+      <offer id="1903" available="true">
+        <name>Смеситель для раковины хром</name>
+        <vendor>Grohe</vendor>
+        <price>8900</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>12</categoryId>
+        <param name="Цвет">хром</param>
+      </offer>
+      <offer id="2001" available="true">
+        <name>Клей плиточный усиленный 25 кг</name>
+        <vendor>Ceresit</vendor>
+        <price>690</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>13</categoryId>
+      </offer>
+      <offer id="2002" available="true">
+        <name>Ручка дверная на розетке чёрная</name>
+        <vendor>Armadillo</vendor>
+        <price>1490</price>
+        <currencyId>RUR</currencyId>
+        <categoryId>14</categoryId>
+      </offer>
+    </offers>
+  </shop>
+</yml_catalog>

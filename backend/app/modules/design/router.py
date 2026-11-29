@@ -21,8 +21,10 @@ from app.core.problems import Problem
 from app.core.security import utcnow
 from app.core.storage import get_storage, signed_file_url
 from app.domain.design import ROOM_SLOTS, ROOM_TYPES, SLOTS, STYLE_KEYS, STYLES
-from app.models import DesignMaterial, DesignProject, DesignRender
+from app.models import DesignMaterial, DesignProject, DesignRender, Organization, StoreFeed
 from app.models.enums import OrgRole
+from app.modules.catalog.pricelists import org_name
+from app.modules.design import handoff as flow
 from app.modules.design import integrations as ext
 from app.modules.design import service
 from app.modules.design.service import Estimate, Room
@@ -75,6 +77,12 @@ class MaterialOut(BaseModel):
     pack_size: float
     pack_title: str | None
     is_active: bool
+    source: str = "platform"
+    store_title: str | None = None
+    url: str | None = None
+    image_url: str | None = None
+    in_stock: bool = True
+    price_updated_at: datetime | None = None
 
 
 class DesignInfo(BaseModel):
@@ -85,11 +93,18 @@ class DesignInfo(BaseModel):
     plan_reader: bool
     renderer: bool
     video: bool
+    stores: list[str] = []
 
 
 @router.get("/design/info", response_model=DesignInfo, summary="Стили, комнаты и что подключено")
-async def info(current: Auth) -> DesignInfo:
+async def info(current: Auth, db: DbSession) -> DesignInfo:
+    stores = (
+        await db.execute(
+            select(StoreFeed.title).where(StoreFeed.is_active.is_(True)).order_by(StoreFeed.title)
+        )
+    ).scalars()
     return DesignInfo(
+        stores=list(stores),
         styles=[StyleOut(**s) for s in STYLES],
         room_types=ROOM_TYPES,
         slots=SLOTS,
@@ -121,7 +136,7 @@ def _catalog_editor(current: CurrentUser) -> bool:
 
 
 class MaterialIn(BaseModel):
-    sku: str = Field(min_length=2, max_length=50)
+    sku: str = Field(min_length=2, max_length=100)
     kind: str
     title: str = Field(min_length=2, max_length=300)
     brand: str | None = Field(default=None, max_length=100)
@@ -134,6 +149,9 @@ class MaterialIn(BaseModel):
     pack_size: float = Field(default=1.0, gt=0, le=1000)
     pack_title: str | None = Field(default=None, max_length=50)
     is_active: bool = True
+    url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
+    image_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
+    in_stock: bool = True
 
 
 def _check_material(body: MaterialIn) -> None:
@@ -185,6 +203,7 @@ async def put_material(
     old = {"price_kop": m.price_kop, "is_active": m.is_active}
     for k, v in body.model_dump().items():
         setattr(m, k, v)
+    m.price_updated_at = utcnow()
     audit(
         db,
         entity_type="design_material",
@@ -209,6 +228,18 @@ class RenderOut(BaseModel):
     error: str | None
 
 
+class HandoffOut(BaseModel):
+    version: int | None
+    at: datetime | None
+    stale: bool
+    estimate_id: uuid.UUID | None
+    estimate_status: str | None
+    estimate_total_kop: int | None
+    order_id: uuid.UUID | None
+    order_status: str | None
+    order_total_kop: int | None
+
+
 class ProjectOut(BaseModel):
     id: uuid.UUID
     object_id: uuid.UUID
@@ -227,6 +258,12 @@ class ProjectOut(BaseModel):
     video_url: str | None
     soul: bool = False
     finalized_at: datetime | None = None
+    # Чей прайс работ: подрядчик объекта (выбран — менять нельзя) или бригада для сравнения.
+    pricing_org_id: uuid.UUID | None = None
+    pricing_org_name: str | None = None
+    pricing_locked: bool = False
+    handoff: HandoffOut | None = None
+    unavailable: list[str] = []  # «room:slot», где выбранного товара больше нет в продаже
 
 
 async def _project(db: DbSession, object_id: uuid.UUID) -> DesignProject | None:
@@ -252,6 +289,9 @@ async def _out(
         if ids
         else []
     )
+    by_id = {str(m.id): m for m in mats}
+    org_id = flow.pricing_org(p, access)
+    org = await db.get(Organization, org_id) if org_id else None
     renders = (
         await db.execute(
             select(DesignRender)
@@ -285,6 +325,20 @@ async def _out(
         video_url=p.video_url,
         soul=access.obj.soul,
         finalized_at=p.finalized_at,
+        pricing_org_id=org.id if org else None,
+        pricing_org_name=await org_name(db, org) if org else None,
+        pricing_locked=access.obj.contractor_org_id is not None,
+        handoff=(
+            HandoffOut(**vars(await flow.state(db, p, access)))
+            if p.handoff_version is not None
+            else None
+        ),
+        unavailable=[
+            f"{room}:{slot}"
+            for room, sel in p.selections.items()
+            for slot, mid in sel.items()
+            if mid in by_id and not by_id[mid].is_active
+        ],
     )
 
 
@@ -522,12 +576,17 @@ async def choose(
 @router.get(
     "/objects/{object_id}/design/estimate", response_model=Estimate, summary="Оценка стоимости"
 )
-async def get_estimate(object_id: uuid.UUID, current: Auth, db: DbSession) -> Estimate:
-    await load_object(db, current, object_id)
+async def get_estimate(
+    object_id: uuid.UUID, current: Auth, db: DbSession, org_id: uuid.UUID | None = None
+) -> Estimate:
+    """Оценка по дизайну. org_id — посчитать работы по прайсу другой бригады (для сравнения)."""
+    access = await load_object(db, current, object_id)
     p = await _project(db, object_id)
     if p is None:
         raise Problem(404, "not-found", "Дизайн-проекта нет")
-    return await service.estimate(db, p)
+    if org_id is not None and org_id not in {b.id for b in await flow.priced_brigades(db)}:
+        raise Problem(404, "not-found", "У этой бригады нет прайса на платформе")
+    return await service.estimate(db, p, org_id or flow.pricing_org(p, access))
 
 
 # ---------- картинки и ролик ----------
@@ -617,3 +676,131 @@ async def order_video(
     )
     await db.commit()
     return await _out(db, p, access, current)
+
+
+# ---------- бригады, смета и корзина из дизайна ----------
+
+
+class BrigadeOut(BaseModel):
+    org_id: uuid.UUID
+    name: str
+    rating: float | None
+    works_kop: int
+    total_kop: int
+    covered: int
+    works_total: int
+    chosen: bool
+
+
+@router.get(
+    "/objects/{object_id}/design/brigades",
+    response_model=list[BrigadeOut],
+    summary="Сравнить бригады: сколько стоят работы по их прайсам",
+)
+async def brigades(object_id: uuid.UUID, current: Auth, db: DbSession) -> list[BrigadeOut]:
+    access = await load_object(db, current, object_id)
+    p = await _project(db, object_id)
+    if p is None:
+        raise Problem(404, "not-found", "Дизайн-проекта нет")
+    chosen = flow.pricing_org(p, access)
+    return [BrigadeOut(**vars(b), chosen=b.org_id == chosen) for b in await flow.compare(db, p)]
+
+
+class PricingIn(BaseModel):
+    org_id: uuid.UUID | None = None
+
+
+@router.put(
+    "/objects/{object_id}/design/pricing",
+    response_model=ProjectOut,
+    summary="Считать работы по прайсу бригады",
+)
+async def put_pricing(
+    object_id: uuid.UUID, body: PricingIn, current: Auth, request: Request, db: DbSession
+) -> ProjectOut:
+    p, access = await _editable(db, current, object_id)
+    if access.obj.contractor_org_id is not None:
+        raise Problem(
+            409,
+            "contractor-chosen",
+            "Подрядчик объекта уже выбран",
+            "Работы считаются по его прайсу.",
+        )
+    if body.org_id is not None and body.org_id not in {
+        b.id for b in await flow.priced_brigades(db)
+    }:
+        raise Problem(404, "not-found", "У этой бригады нет прайса на платформе")
+    p.pricing_org_id = body.org_id
+    audit(
+        db,
+        entity_type="design_project",
+        entity_id=p.id,
+        action="design.pricing",
+        actor_id=current.id,
+        ip=client_ip(request),
+        new={"org_id": body.org_id},
+    )
+    await db.commit()
+    return await _out(db, p, access, current)
+
+
+class HandoffIn(BaseModel):
+    estimate: bool = True
+    materials: bool = True
+
+
+class HandoffResultOut(BaseModel):
+    project: ProjectOut
+    estimate_id: uuid.UUID | None
+    order_id: uuid.UUID | None
+    notes: list[str]
+
+
+@router.post(
+    "/objects/{object_id}/design/handoff",
+    response_model=HandoffResultOut,
+    summary="Собрать из дизайна смету на утверждение и корзину материалов",
+)
+async def post_handoff(
+    object_id: uuid.UUID, body: HandoffIn, current: Auth, request: Request, db: DbSession
+) -> HandoffResultOut:
+    p, access = await _editable(db, current, object_id)
+    if not (body.estimate or body.materials):
+        raise Problem(422, "validation-error", "Выберите, что собрать: смету или материалы")
+    if not p.rooms or not any(p.selections.values()):
+        raise Problem(
+            409, "design-empty", "В дизайне пока нет отделки", "Выберите стиль и комнаты."
+        )
+    est = await service.estimate(db, p, flow.pricing_org(p, access))
+    gone = [w for w in est.warnings if "больше не продаётся" in w]
+    if gone:
+        raise Problem(
+            409,
+            "materials-gone",
+            "Часть выбранных товаров больше не продаётся",
+            " ".join(gone[:3]),
+        )
+    res = await flow.handoff(
+        db, p, access, current.id, want_estimate=body.estimate, want_order=body.materials
+    )
+    audit(
+        db,
+        entity_type="design_project",
+        entity_id=p.id,
+        action="design.handoff",
+        actor_id=current.id,
+        ip=client_ip(request),
+        new={
+            "version": p.version,
+            "estimate_id": res.estimate_id,
+            "order_id": res.order_id,
+            "org_id": p.handoff_org_id,
+        },
+    )
+    await db.commit()
+    return HandoffResultOut(
+        project=await _out(db, p, access, current),
+        estimate_id=res.estimate_id,
+        order_id=res.order_id,
+        notes=res.notes,
+    )

@@ -34,6 +34,7 @@ TEMPLATES: dict[str, str] = {
     "dispute_opened": "Открыт спор по этапу «{stage}», выплата заморожена. {url}",
     "dispute_resolved": "Спор по этапу «{stage}» решён: {result}. {url}",
     "material_request": "Новая заявка на материалы: {address}. {url}",
+    "design_order": "Корзина из дизайн-проекта на {amount}: проверьте наличие и цены. {url}",
     "order_proposed": "Корзина материалов на {amount} ждёт подтверждения 24 часа: {url}",
     "order_paid": "Заказчик оплатил материалы на {amount}, можно заказывать. {url}",
     "order_shipped": "Материалы по заказу отправлены на объект {address}. Примите доставку.",
