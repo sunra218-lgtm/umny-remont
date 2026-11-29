@@ -18,10 +18,10 @@ export const site = {
   region: "Москва и Московская область",
   // ЗАПОЛНИТЬ: контакты. Пока пусто — на сайте только форма заявки.
   contacts: {
-    phone: null as string | null,
+    phone: "+7 993 357-34-52" as string | null,
     telegram: null as string | null, // например "https://t.me/umny_remont"
     whatsapp: null as string | null, // например "https://wa.me/79990000000"
-    email: null as string | null,
+    email: "info@moonra.pro" as string | null,
   },
   // ЗАПОЛНИТЬ: гарантия на работы по договору, лет. null — пишем «срок указан в договоре».
   warrantyYears: null as number | null,
@@ -38,11 +38,11 @@ export const site = {
   // ЗАПОЛНИТЬ: кто оператор персональных данных и продавец услуг (ИП или ООО).
   // Пока пусто — в политике и подвале написано, что реквизиты будут опубликованы до приёма заявок.
   company: {
-    name: null as string | null, // например "ООО «Умный ремонт»" или "ИП Иванов Иван Иванович"
-    inn: null as string | null,
-    ogrn: null as string | null, // ОГРН или ОГРНИП
+    name: "ИП Мовсесян Арсен Альбертович" as string | null,
+    inn: "501208776207" as string | null,
+    ogrn: "325508100467237" as string | null, // ОГРНИП
     address: null as string | null, // юридический адрес
-    pdEmail: null as string | null, // почта для запросов по персональным данным
+    pdEmail: "info@moonra.pro" as string | null, // почта для запросов по персональным данным
   },
   // Версия текстов политики и согласия. Должна совпадать с CONSENT_TEXT_VERSION на сервере:
   // она записывается в каждую заявку и в профиль. Меняете тексты — меняете версию в обоих местах.
@@ -549,7 +549,7 @@ export const features: { role: string; items: { title: string; text: string; don
 export function operatorText(): string {
   const co = site.company;
   if (!co.name) return `оператор сервиса «${site.brand}» на сайте ${site.domain} (полные реквизиты будут указаны здесь до начала работ по договорам)`;
-  return [co.name, co.inn && `ИНН ${co.inn}`, co.ogrn && `ОГРН ${co.ogrn}`, co.address && `адрес: ${co.address}`].filter(Boolean).join(", ");
+  return [co.name, co.inn && `ИНН ${co.inn}`, co.ogrn && `${co.name.startsWith("ИП") ? "ОГРНИП" : "ОГРН"} ${co.ogrn}`, co.address && `адрес: ${co.address}`].filter(Boolean).join(", ");
 }
 
 export const pdContact = () =>
