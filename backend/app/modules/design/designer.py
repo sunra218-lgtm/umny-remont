@@ -10,6 +10,7 @@
 """
 
 import logging
+import re
 import uuid
 from typing import Literal
 
@@ -178,11 +179,62 @@ async def context(db: DbSession, p: DesignProject | None, org_id: uuid.UUID | No
     return "\n".join(lines)
 
 
+_SLOT_WORDS = (
+    ("пол", "пол"),
+    ("пола", "пол"),
+    ("полом", "пол"),
+    ("ламинат", "пол"),
+    ("плитк", "стены"),
+    ("стен", "стены"),
+    ("краск", "стены"),
+    ("потол", "потолок"),
+    ("двер", "дверь"),
+    ("плинтус", "плинтус"),
+    ("светил", "свет"),
+    ("сантех", "сантехника"),
+)
+# «пол» целым словом: иначе совпадает с «получу», «положить», «полностью».
+_WHOLE = {"пол", "пола", "полу", "полом"}
+_SLOT_TIPS = {
+    "пол": (
+        "В спальню и гостиную тёплый и недорогой вариант — ламинат 32–33 класса, в кухню, "
+        "санузел и прихожую практичнее керамогранит: он не боится воды и песка с обуви. "
+    ),
+    "стены": (
+        "Моющаяся краска практичнее всего в жилых комнатах и прихожей, в санузле — плитка "
+        "в мокрой зоне. "
+    ),
+}
+
+
 def _rules(question: str, step: int, ctx: str) -> str:
     """Ответ без нейросети: следующий шаг и цифры из проекта."""
     q = question.lower()
     nxt = STEPS[min(step, len(STEPS) - 1)][1]
     estimate = next((ln for ln in ctx.splitlines() if ln.startswith("Предварительная")), None)
+    # Вопрос про конкретную отделку («что на пол в спальню, чтобы недорого») важнее общих
+    # слов о цене: раньше на него приходила сумма всего ремонта.
+    words = set(re.findall(r"\w+", q))
+    slot = next(
+        (label for word, label in _SLOT_WORDS if (word in words if word in _WHOLE else word in q)),
+        None,
+    )
+    if slot:
+        lines = [ln[2:] for ln in ctx.splitlines() if ln.startswith("- ")]
+        rooms = [ln.split(": ", 1) for ln in lines if ": " in ln]
+        picked = [
+            f"{room.split(',')[0]}: {part.split(' — ', 1)[1]}"
+            for room, rest in rooms
+            for part in rest.split("; ")
+            if part.startswith(slot + " — ")
+        ]
+        tip = _SLOT_TIPS.get(slot, "")
+        now = f"Сейчас {slot}: " + "; ".join(picked) + ". " if picked else ""
+        return (
+            f"{now}{tip}Чтобы подобрать дешевле или по-другому, нажмите «Заменить» у этой позиции: "
+            "сверху то, что есть в наличии, дешёвые первыми, рядом видно разницу в цене. "
+            "Стоимость ремонта пересчитается сразу."
+        )
     if any(w in q for w in ("стои", "цен", "бюджет", "сколько", "дорог", "₽", "руб")):
         if estimate:
             return (
@@ -190,7 +242,7 @@ def _rules(question: str, step: int, ctx: str) -> str:
                 f"будет видна. {nxt}"
             )
         return f"Посчитаю, как только появятся комнаты и отделка. {nxt}"
-    if any(w in q for w in ("стиль", "сочета", "цвет", "материал", "пол", "стен", "плитк")):
+    if any(w in q for w in ("стиль", "сочета", "цвет", "материал")):
         style = ctx.splitlines()[0] if ctx else ""
         return (
             f"{style}. Варианты отделки под этот стиль я подобрала в каждой комнате — их "

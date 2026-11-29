@@ -172,6 +172,12 @@ def candidates(
     return sorted(out, key=lambda m: (kinds.index(m.kind), m.price_kop))
 
 
+def _shade(m: DesignMaterial) -> str:
+    """Цвет отделки: название в кавычках («Белая дымка»), иначе код цвета и название."""
+    named = re.search(r"«([^»]+)»", m.title)
+    return named.group(1).lower() if named else f"{m.color}|{m.title}".lower()
+
+
 def pick(
     materials: list[DesignMaterial], room_type: str, slot: str, style: str, salt: int = 0
 ) -> DesignMaterial | None:
@@ -183,7 +189,13 @@ def pick(
     if not pool:
         return None
     if slot == "walls" and len(pool) > 1:
-        return pool[salt % len(pool)]
+        # Разнообразим по цвету, а не по товару: одна и та же «Белая дымка» от двух продавцов
+        # давала в корзине две разные краски одного цвета. Для цвета берём самую дешёвую.
+        by_color: dict[str, DesignMaterial] = {}
+        for m in pool:
+            by_color.setdefault(_shade(m), m)
+        colors = list(by_color.values())
+        return colors[salt % len(colors)]
     return pool[0]
 
 

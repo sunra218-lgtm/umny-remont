@@ -78,3 +78,18 @@ def test_ensure_transition_raises_problem() -> None:
     with pytest.raises(Problem) as exc:
         ensure_transition("act", ActStatus.draft, ActStatus.released)
     assert exc.value.status == 409
+
+
+def test_mira_rules_answer_about_finish_not_total() -> None:
+    from app.modules.design.designer import _rules
+
+    ctx = (
+        "Стиль: Скандинавский — светло\n"
+        "- Спальня, 14.8 м², потолок 2.7 м: пол — Ламинат «Дуб серый» (1 150 ₽/м²)\n"
+        "Предварительная оценка ремонта: 800 000 ₽ – 1 100 000 ₽ (материалы 1 ₽, работы 1 ₽)."
+    )
+    floor = _rules("Что выбрать на пол в спальню, чтобы было недорого?", 3, ctx)
+    assert "Ламинат «Дуб серый»" in floor and "Заменить" in floor
+    # «получу» — не про пол.
+    assert "ламинат" not in _rules("Когда я получу смету?", 3, ctx).lower()
+    assert "800 000" in _rules("Сколько стоит ремонт?", 3, ctx)
