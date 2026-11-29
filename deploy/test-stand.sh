@@ -97,6 +97,8 @@ cd /opt/umny-remont && git pull -q
 # deploy/local-fix.yml — необязательные правки только для этого сервера (не в git).
 extra=""; [ -f deploy/local-fix.yml ] && extra="-f deploy/local-fix.yml"
 docker compose -f deploy/docker-compose.prod.yml -f deploy/test-stand.yml $extra --env-file deploy/.env up -d --build
+# Caddy перечитывает свои правила (замок, адреса) только при перезапуске.
+docker compose -f deploy/docker-compose.prod.yml -f deploy/test-stand.yml $extra --env-file deploy/.env restart caddy
 UPD
 chmod +x /opt/umny-remont/update.sh
 

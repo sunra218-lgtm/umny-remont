@@ -1,5 +1,5 @@
 # Тестовый стенд поверх боевой сборки: СМС и банк — имитация, код входа виден на экране,
-# фото на диске сервера, сайт закрыт общим паролем. Запуск — deploy/test-stand.sh.
+# фото на диске сервера, кабинеты закрыты общим паролем, публичные страницы открыты. Запуск — deploy/test-stand.sh.
 x-test-env: &test-env
   ENV: dev
   OTP_DEBUG: "true"
@@ -14,6 +14,9 @@ services:
       STAND_GATE_TOKEN: ${STAND_GATE_TOKEN}
     volumes:
       - ./Caddyfile.test:/etc/caddy/Caddyfile:ro
+    # Меняется вместе с Caddyfile.test: тогда update.sh пересоздаёт Caddy и тот читает новые правила.
+    labels:
+      stand.caddyfile: "2"
   backend:
     environment: *test-env
   worker:

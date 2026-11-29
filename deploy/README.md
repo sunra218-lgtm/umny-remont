@@ -88,6 +88,8 @@ curl -fsSL https://raw.githubusercontent.com/sunra218-lgtm/umny-remont/main/depl
 
 Скрипт обновляет систему, включает файрвол и fail2ban, ставит Docker, забирает код в `/opt/umny-remont`
 и запускает платформу (`deploy/test-stand.yml` поверх боевой сборки): код входа виден на экране, банк и СМС
-на имитации, фото на диске сервера. Сайт закрыт общим логином `test` и паролем из `/root/umny-test-access.txt`.
+на имитации, фото на диске сервера. Публичные страницы сайта (`/`, `/builders`, `/partners`, `/investors`,
+`/legal/…`) и заявка с них открыты всем. Кабинеты, вход, админка и остальной API закрыты общим логином `test`
+и паролем из `/root/umny-test-access.txt`.
 Домен по умолчанию `moonra.pro` (другой: `DOMAIN=… bash`). Сайт открывается и по http, и по https, когда
 Caddy получит сертификат. Обновить стенд: `/opt/umny-remont/update.sh`.
