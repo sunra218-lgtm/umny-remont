@@ -29,10 +29,16 @@ def upgrade() -> None:
         sa.Column("last_result", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("id", sa.UUID(), nullable=False),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.Column(
-            "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_store_feeds")),
         sa.UniqueConstraint("code", name=op.f("uq_store_feeds_code")),
@@ -58,9 +64,7 @@ def upgrade() -> None:
         "design_materials",
         sa.Column("in_stock", sa.Boolean(), server_default="true", nullable=False),
     )
-    op.add_column(
-        "design_materials", sa.Column("price_updated_at", sa.DateTime(timezone=True))
-    )
+    op.add_column("design_materials", sa.Column("price_updated_at", sa.DateTime(timezone=True)))
 
     # Прайсы бригад.
     op.add_column("price_items", sa.Column("org_id", sa.UUID(), nullable=True))
