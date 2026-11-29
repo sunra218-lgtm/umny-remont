@@ -1281,3 +1281,66 @@ label.file-btn:focus-within {
 .handoff .list .button {
   flex: 0 0 auto;
 }
+
+/* Мира — виртуальный дизайнер */
+.mira-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) * 1.5);
+  flex-wrap: wrap;
+}
+.mira-avatar {
+  flex: none;
+  border-radius: 50%;
+}
+.mira-next {
+  margin: calc(var(--space) * 1.5) 0 0;
+}
+.mira-chat {
+  margin-top: calc(var(--space) * 2);
+  border-top: 1px solid var(--border);
+  padding-top: calc(var(--space) * 2);
+}
+.mira-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  max-height: 420px;
+  overflow-y: auto;
+  margin-bottom: calc(var(--space) * 2);
+}
+.mira-msg {
+  align-self: flex-start;
+  max-width: 85%;
+  padding: var(--space) calc(var(--space) * 1.5);
+  border-radius: 12px 12px 12px 4px;
+  background: var(--accent-soft);
+  color: var(--text);
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+.mira-msg.me {
+  align-self: flex-end;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--accent);
+  color: var(--surface);
+}
+.mira-form {
+  display: flex;
+  gap: var(--space);
+}
+.mira-form input {
+  flex: 1;
+  min-width: 0;
+}
+.ai-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: calc(var(--space) * 2);
+}
+.ai-option {
+  display: flex;
+  gap: var(--space);
+  align-items: flex-start;
+  padding: var(--space) 0;
+}

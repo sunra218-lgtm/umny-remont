@@ -94,9 +94,28 @@ class Settings(BaseSettings):
 
     # Умный дизайн: внешние сервисы выключены, пока не заданы.
     design_plan_reader: Literal["manual", "yandex_ocr"] = "manual"
+    # Устарело: картинки теперь выбираются в AI_IMAGE и в админке. yandexart = AI_IMAGE=yandexart.
     design_renderer: Literal["preview", "yandexart"] = "preview"
     content_factory_url: str | None = None
     content_factory_key: str | None = None
+
+    # Нейросети. Какие включены и какие версии моделей — выбирает администратор в админке
+    # («Нейросети»); здесь только ключи и значения по умолчанию. Ключи — только в .env.
+    # Языковая модель дизайнера «Миры»: auto — YandexGPT, если есть ключ, иначе GigaChat,
+    # иначе ответы по правилам без нейросети. Обе модели работают в РФ.
+    ai_llm: Literal["auto", "yandexgpt", "gigachat", "off"] = "auto"
+    # GigaChat: ключ авторизации (Authorization key из кабинета Сбера) и сертификат Минцифры.
+    gigachat_auth_key: str | None = None
+    gigachat_scope: str = "GIGACHAT_API_PERS"
+    gigachat_ca_bundle: str | None = None
+    # Картинки комнат: auto — OpenAI, если есть ключ, иначе YandexART, иначе схема.
+    # За границу (OpenAI, Flux) уходит только обезличенное описание: тип комнаты, площадь,
+    # стиль, отделка. OPENAI_BASE_URL — адрес API-туннеля, если прямой доступ закрыт.
+    ai_image: Literal["auto", "openai", "flux", "yandexart", "preview"] = "auto"
+    openai_api_key: str | None = None
+    openai_base_url: str = "https://api.openai.com/v1"
+    flux_api_key: str | None = None
+    flux_base_url: str = "https://api.bfl.ai"
 
     # «Люкс ремонт»: поиск мебели у поставщиков-партнёров и расчёт доставки.
     # Пока адреса не заданы, ищем по своему каталогу, а доставку считаем по тарифам платформы.

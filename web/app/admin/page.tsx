@@ -10,9 +10,10 @@ import type { AdminUser, Dispute, Kpi, ModeStats, AuditEntry, ChecklistTemplate,
 
 import { ErrorNote, Loading, Shell } from "../components";
 
+import { AiTab } from "./ai-tab";
 import { BrandTab } from "./brand-tab";
 
-type Tab = "pilot" | "brand" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "brand" | "ai" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -26,6 +27,7 @@ export default function AdminPage() {
           [
             ["pilot", "Пилот"],
             ["brand", "Фирменный стиль"],
+            ["ai", "Нейросети"],
             ["leads", "Заявки с сайта"],
             ["orgs", "Организации"],
             ["disputes", "Споры"],
@@ -42,6 +44,7 @@ export default function AdminPage() {
       </div>
       {tab === "pilot" && <PilotTab />}
       {tab === "brand" && <BrandTab />}
+      {tab === "ai" && <AiTab />}
       {tab === "leads" && <LeadsTab />}
       {tab === "orgs" && <OrgsTab />}
       {tab === "disputes" && <DisputesTab />}
