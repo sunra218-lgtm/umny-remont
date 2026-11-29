@@ -16,16 +16,9 @@ const NAV = [
   { href: "/investors", label: "Инвесторам" },
 ];
 
-/** Логотип: знак + название. Новый фирменный стиль меняется здесь и в теме site.css. */
+/** Логотип включённого фирменного стиля (файл задаёт app/brands.css). Шапка и подвал сайта тёмные. */
 export function Logo() {
-  return (
-    <>
-      <span className="logo-mark" aria-hidden="true">
-        {site.logoMark}
-      </span>
-      {site.brand}
-    </>
-  );
+  return <span className="brand-logo on-dark" role="img" aria-label={site.brand} />;
 }
 
 export function SiteHeader() {
