@@ -39,6 +39,13 @@ def _providers(value: ai.AiSettings) -> list[Provider]:
     rows = [
         ("yandexgpt", "YandexGPT", "llm", False, "Яндекс Облако, данные в РФ"),
         ("gigachat", "GigaChat", "llm", False, "Сбер, данные в РФ"),
+        (
+            "tunnel",
+            "Модель туннеля",
+            "llm",
+            True,
+            "Через туннель OpenAI. Уходит только обезличенный проект",
+        ),
         ("openai", "OpenAI gpt-image", "image", True, "Лучшее качество интерьеров. Через туннель"),
         ("flux", "Flux (Black Forest Labs)", "image", True, "Реалистичные фото. Через туннель"),
         ("yandexart", "YandexART", "image", False, "Яндекс Облако, данные в РФ. Запасной"),
@@ -136,11 +143,17 @@ async def check_tunnel(current: PlatformAdmin, db: DbSession) -> CheckOut:
     key = ai.openai_key(value)
     if not key:
         return CheckOut(ok=False, message="Ключ не задан")
-    return await models_check(ai.openai_base(value), key, value.openai_model)
+    return await models_check(
+        ai.openai_base(value), key, value.openai_model, chat_model=value.tunnel_chat_model
+    )
 
 
 async def models_check(
-    base: str, key: str, model: str, transport: httpx.AsyncBaseTransport | None = None
+    base: str,
+    key: str,
+    model: str,
+    transport: httpx.AsyncBaseTransport | None = None,
+    chat_model: str | None = None,
 ) -> CheckOut:
     try:
         async with httpx.AsyncClient(timeout=20, transport=transport) as client:
@@ -163,6 +176,12 @@ async def models_check(
         msg = f"Ключ работает, но {model} нет. Доступны для картинок: {', '.join(images[:10])}."
     else:
         msg = "Ключ работает, но моделей для картинок у туннеля нет — рисовать будет YandexART."
+    if chat_model:
+        msg += (
+            f" Модель чата {chat_model} доступна."
+            if chat_model in ids
+            else f" Модели чата {chat_model} у туннеля нет — впишите другую."
+        )
     return CheckOut(
         ok=True,
         message=msg,

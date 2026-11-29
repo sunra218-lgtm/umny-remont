@@ -103,7 +103,7 @@ class Settings(BaseSettings):
     # («Нейросети»); здесь только ключи и значения по умолчанию. Ключи — только в .env.
     # Языковая модель дизайнера «Миры»: auto — YandexGPT, если есть ключ, иначе GigaChat,
     # иначе ответы по правилам без нейросети. Обе модели работают в РФ.
-    ai_llm: Literal["auto", "yandexgpt", "gigachat", "off"] = "auto"
+    ai_llm: Literal["auto", "yandexgpt", "gigachat", "tunnel", "off"] = "auto"
     # GigaChat: ключ авторизации (Authorization key из кабинета Сбера) и сертификат Минцифры.
     gigachat_auth_key: str | None = None
     gigachat_scope: str = "GIGACHAT_API_PERS"

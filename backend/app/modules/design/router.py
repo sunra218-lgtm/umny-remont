@@ -596,15 +596,27 @@ async def get_estimate(
 # ---------- картинки и ролик ----------
 
 
+class RendersIn(BaseModel):
+    # Картинки платные: по умолчанию рисуем одну комнату. Без room_key — все сразу.
+    room_key: str | None = Field(default=None, max_length=40)
+
+
 @router.post(
     "/objects/{object_id}/design/renders",
     response_model=ProjectOut,
-    summary="Нарисовать комнаты нейросетью",
+    summary="Нарисовать комнату (или все) нейросетью",
 )
 async def order_renders(
-    object_id: uuid.UUID, current: Auth, request: Request, db: DbSession
+    object_id: uuid.UUID,
+    current: Auth,
+    request: Request,
+    db: DbSession,
+    body: RendersIn | None = None,
 ) -> ProjectOut:
     p, access = await _editable(db, current, object_id)
+    only = body.room_key if body else None
+    if only is not None and only not in {r["key"] for r in p.rooms}:
+        raise Problem(404, "room-not-found", "Такого помещения нет в проекте")
     if not ai_settings.image_chain(await ai_settings.load(db)):
         raise Problem(409, "renderer-off", "Нейросеть для картинок не подключена")
     existing = {
@@ -622,7 +634,7 @@ async def order_renders(
     mats = {str(m.id): m for m in await service.active_materials(db)}
     for r in p.rooms:
         room = Room(**r)
-        if room.key in existing:
+        if room.key in existing or (only is not None and room.key != only):
             continue
         brief = service.room_brief(p, room, mats)
         db.add(

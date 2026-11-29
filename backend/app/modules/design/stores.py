@@ -184,11 +184,17 @@ def _lightness(hex_: str) -> float:
 
 STYLE_WORDS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("лофт", "кирпич", "бетон", "графит", "антрацит", "черн", "индустри"), ("loft", "minimal")),
-    (("елочк", "классик", "филенк", "патин", "золот", "латун", "мрамор"), ("neoclassic",)),
+    (
+        ("елочк", "классик", "классич", "филенк", "патин", "золот", "латун", "мрамор"),
+        ("neoclassic",),
+    ),
     (("скандинав", "нордик", "беленый"), ("scandi",)),
     (("японд", "натурал", "олив", "песоч", "лен", "бамбук"), ("japandi",)),
     (("минимал", "серый", "бетон", "цемент"), ("minimal",)),
 ]
+
+
+COLD_WORDS = ("бетон", "цемент", "графит", "антрацит", "кирпич", "индустри")
 
 
 def guess_styles(text: str, color: str) -> list[str]:
@@ -204,6 +210,11 @@ def guess_styles(text: str, color: str) -> list[str]:
         found.update(("japandi", "neoclassic"))
     else:
         found.update(("loft", "minimal"))
+    # Бетон, графит и кирпич — не тёплые японди и неоклассика, даже если оттенок средний:
+    # иначе «Ламинат „Бетон серый“» попадал в японди. Светлый бетон годится и в скандинавский.
+    if any(w in t for w in COLD_WORDS):
+        found -= {"japandi", "neoclassic"} if light >= 0.78 else {"japandi", "neoclassic", "scandi"}
+        found.add("minimal" if light >= 0.5 else "loft")
     order = ["scandi", "minimal", "loft", "neoclassic", "japandi"]
     return [s for s in order if s in found]
 
@@ -381,10 +392,16 @@ def parse_yml(data: bytes) -> Parsed:
             ),
             "",
         )
+        # Стиль, если магазин его указал: «Стиль» = «скандинавский, японди».
+        style_text = next(
+            (v for k, v in params.items() if k.lower().startswith("стиль")), ""
+        ).lower()
+        styles = [v for w, v in STYLE_BY_WORD.items() if w in style_text]
         offers.append(
             Offer(
                 external_id=oid[:60],
                 title=name[:300],
+                styles=list(dict.fromkeys(styles)) or None,
                 price_rub=price,
                 category=path(o.findtext("categoryId")),
                 brand=(o.findtext("vendor") or "").strip()[:100] or None,
@@ -436,6 +453,7 @@ STYLE_BY_WORD = {
     "лофт": "loft",
     "неоклас": "neoclassic",
     "классик": "neoclassic",
+    "классич": "neoclassic",
     "японди": "japandi",
 }
 

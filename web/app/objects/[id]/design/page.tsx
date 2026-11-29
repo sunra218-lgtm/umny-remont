@@ -158,6 +158,10 @@ export default function DesignPage() {
             decor={decor}
             roomNotes={soul?.contract?.room_notes ?? {}}
             onDecor={setDecor}
+            canDraw={!!info.renderer}
+            onDraw={(roomKey) =>
+              run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: { room_key: roomKey } }))
+            }
             onChoose={(room, slot, materialId) =>
               run(() =>
                 api<DesignProject>(`/objects/${id}/design/rooms/${room}/${slot}`, {
@@ -184,7 +188,7 @@ export default function DesignPage() {
             info={info}
             project={project}
             busy={busy}
-            onRenders={() => run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST" }))}
+            onRenders={() => run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: {} }))}
             onVideo={() => run(() => api<DesignProject>(`/objects/${id}/design/video`, { method: "POST" }))}
           />
           {estimate && (
@@ -421,6 +425,8 @@ function Rooms({
   decor,
   roomNotes,
   onDecor,
+  canDraw,
+  onDraw,
 }: {
   info: DesignInfo;
   project: DesignProject;
@@ -430,6 +436,8 @@ function Rooms({
   decor: Decor[];
   roomNotes: Record<string, string>;
   onDecor: (next: Decor[]) => void;
+  canDraw: boolean;
+  onDraw: (roomKey: string) => void;
 }) {
   const byId = useMemo(() => {
     const m = new Map<string, DesignMaterial>();
@@ -437,6 +445,9 @@ function Rooms({
     return m;
   }, [catalog, project.materials]);
   const renders = new Map(project.renders.filter((r) => r.url).map((r) => [r.room_key, r.url as string]));
+  const drawing = new Set(
+    project.renders.filter((r) => r.status === "queued" || r.status === "running").map((r) => r.room_key),
+  );
 
   return (
     <section className="card">
@@ -463,6 +474,17 @@ function Rooms({
                 <img className="room-render" src={render} alt={`Как может выглядеть: ${room.name}`} loading="lazy" />
               ) : (
                 <RoomPreview room={room} pick={pick} />
+              )}
+              {canDraw && project.can_edit && !render && (
+                <p className="small">
+                  {drawing.has(room.key) ? (
+                    <span className="muted">Рисуем картинку…</span>
+                  ) : (
+                    <button type="button" className="secondary small" disabled={busy} onClick={() => onDraw(room.key)}>
+                      Нарисовать эту комнату
+                    </button>
+                  )}
+                </p>
               )}
               <dl className="slots">
                 {Object.entries(info.room_slots[room.type] ?? {}).map(([slot, kinds]) => {
@@ -598,14 +620,18 @@ function Media({
   }
   const drawing = project.renders.filter((r) => r.status === "queued" || r.status === "running").length;
   const failed = project.renders.filter((r) => r.status === "failed").length;
+  const ready = new Set(project.renders.filter((r) => r.status !== "failed").map((r) => r.room_key));
+  const left = project.rooms.filter((r) => !ready.has(r.key)).length;
   return (
     <section className="card">
       <h2>5. Картинки и ролик</h2>
       {info.renderer && (
         <p>
-          {project.can_edit && (
-            <button type="button" className="primary" disabled={busy || drawing > 0} onClick={onRenders}>
-              {project.renders.length ? "Нарисовать заново" : "Нарисовать комнаты"}
+          Каждая картинка платная, поэтому удобнее рисовать по одной: кнопка «Нарисовать эту комнату» есть у каждой
+          комнаты выше.{" "}
+          {project.can_edit && left > 0 && (
+            <button type="button" className="secondary" disabled={busy || drawing > 0} onClick={onRenders}>
+              Нарисовать все сразу: {left} {left === 1 ? "картинка" : left < 5 ? "картинки" : "картинок"}
             </button>
           )}{" "}
           {drawing > 0 && <span className="muted small">Рисуем: осталось {drawing}</span>}

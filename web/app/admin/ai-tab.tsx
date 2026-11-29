@@ -8,12 +8,13 @@ import { ErrorNote, Loading } from "../components";
 import { MiraAvatar } from "../designer-chat";
 
 type AiSettings = {
-  llm: "auto" | "yandexgpt" | "gigachat" | "off";
+  llm: "auto" | "yandexgpt" | "gigachat" | "tunnel" | "off";
   image: "auto" | "openai" | "flux" | "yandexart" | "preview";
   yandex_model: string;
   gigachat_model: string;
   openai_model: string;
   openai_quality: "low" | "medium" | "high";
+  tunnel_chat_model: string;
   flux_model: string;
 };
 
@@ -33,9 +34,10 @@ type AiOut = {
 type Check = { ok: boolean; message: string; image_models: string[]; models_total: number; model_found: boolean | null };
 
 const LLM_CHOICES: [AiSettings["llm"], string][] = [
-  ["auto", "Автоматически: YandexGPT, если нет — GigaChat"],
+  ["auto", "Автоматически: YandexGPT, если нет — GigaChat, если нет — модель туннеля"],
   ["yandexgpt", "Только YandexGPT"],
   ["gigachat", "Только GigaChat"],
+  ["tunnel", "Модель туннеля (SmartAPI и др.)"],
   ["off", "Без нейросети: подсказки по шагам"],
 ];
 
@@ -155,7 +157,14 @@ export function AiTab() {
             Версия GigaChat
             <input value={form.gigachat_model} onChange={(e) => set("gigachat_model", e.target.value)} />
           </label>
-          <p className="muted small">Обе модели работают в России. Вопросы клиента уходят без телефонов, почты и адресов.</p>
+          <label>
+            Модель туннеля для чата (например gpt-4o-mini)
+            <input value={form.tunnel_chat_model} onChange={(e) => set("tunnel_chat_model", e.target.value)} />
+          </label>
+          <p className="muted small">
+            YandexGPT и GigaChat работают в России. В туннель уходит только обезличенный проект: стиль, типы комнат,
+            площади и отделка из каталога. Вопросы клиента в любую модель уходят без телефонов, почты и адресов.
+          </p>
         </section>
 
         <section className="card">

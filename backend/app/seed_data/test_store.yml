@@ -30,6 +30,7 @@
         <param name="Площадь в упаковке, м²">2.13</param>
         <param name="Единица измерения">упаковка</param>
         <param name="Цвет">светлый дуб</param>
+        <param name="Стиль">скандинавский, японди</param>
       </offer>
       <offer id="1002" available="true">
         <name>Ламинат 33 класс «Дуб натуральный» 10 мм</name>
@@ -40,6 +41,7 @@
         <param name="Площадь в упаковке, м²">2.05</param>
         <param name="Единица измерения">упаковка</param>
         <param name="Цвет">дуб</param>
+        <param name="Стиль">японди, неоклассика, скандинавский</param>
       </offer>
       <offer id="1003" available="true">
         <name>Ламинат 32 класс «Бетон серый»</name>
@@ -50,6 +52,7 @@
         <param name="Площадь в упаковке, м²">1.99</param>
         <param name="Единица измерения">упаковка</param>
         <param name="Цвет">серый</param>
+        <param name="Стиль">минимализм, лофт</param>
       </offer>
       <offer id="1004" available="true">
         <name>Ламинат 34 класс «Дуб графит» 12 мм</name>
@@ -60,6 +63,7 @@
         <param name="Площадь в упаковке, м²">1.84</param>
         <param name="Единица измерения">упаковка</param>
         <param name="Цвет">графит</param>
+        <param name="Стиль">лофт, минимализм</param>
       </offer>
       <offer id="1005" available="false">
         <name>Ламинат 33 класс «Орех классический»</name>
@@ -70,6 +74,7 @@
         <param name="Площадь в упаковке, м²">2.40</param>
         <param name="Единица измерения">упаковка</param>
         <param name="Цвет">орех</param>
+        <param name="Стиль">неоклассика, лофт</param>
       </offer>
       <offer id="1101" available="true">
         <name>Инженерная доска дуб натур «Ёлочка» 14 мм</name>
@@ -80,6 +85,7 @@
         <param name="Площадь в упаковке, м²">1.22</param>
         <param name="Единица измерения">упаковка</param>
         <param name="Цвет">дуб</param>
+        <param name="Стиль">неоклассика</param>
       </offer>
       <offer id="1102" available="true">
         <name>Инженерная доска дуб «Скандинавский» 15 мм</name>
@@ -90,6 +96,7 @@
         <param name="Площадь в упаковке, м²">1.59</param>
         <param name="Единица измерения">упаковка</param>
         <param name="Цвет">светлый дуб</param>
+        <param name="Стиль">скандинавский, японди</param>
       </offer>
       <offer id="1201" available="true">
         <name>Керамогранит 60×60 «Бетон светлый» матовый</name>
@@ -100,6 +107,7 @@
         <param name="Площадь в упаковке, м²">1.44</param>
         <param name="Единица измерения">коробка</param>
         <param name="Цвет">светло-серый</param>
+        <param name="Стиль">минимализм, скандинавский, лофт</param>
       </offer>
       <offer id="1202" available="true">
         <name>Керамогранит 120×60 «Мрамор белый» полированный</name>
@@ -110,6 +118,7 @@
         <param name="Площадь в упаковке, м²">1.44</param>
         <param name="Единица измерения">коробка</param>
         <param name="Цвет">мрамор</param>
+        <param name="Стиль">неоклассика, минимализм</param>
       </offer>
       <offer id="1203" available="true">
         <name>Керамогранит 60×60 «Цемент антрацит»</name>
@@ -120,6 +129,7 @@
         <param name="Площадь в упаковке, м²">1.44</param>
         <param name="Единица измерения">коробка</param>
         <param name="Цвет">антрацит</param>
+        <param name="Стиль">лофт, минимализм</param>
       </offer>
       <offer id="1204" available="true">
         <name>Керамогранит 20×120 «Дерево песочное»</name>
@@ -130,6 +140,7 @@
         <param name="Площадь в упаковке, м²">1.2</param>
         <param name="Единица измерения">коробка</param>
         <param name="Цвет">песочный</param>
+        <param name="Стиль">японди, скандинавский</param>
       </offer>
       <offer id="1301" available="true">
         <name>Плитка настенная 30×60 белая матовая</name>
@@ -140,6 +151,7 @@
         <param name="Площадь в упаковке, м²">1.44</param>
         <param name="Единица измерения">коробка</param>
         <param name="Цвет">белый</param>
+        <param name="Стиль">скандинавский, минимализм, японди</param>
       </offer>
       <offer id="1302" available="true">
         <name>Плитка настенная 7,5×15 «Кабанчик» оливковый</name>
@@ -150,6 +162,7 @@
         <param name="Площадь в упаковке, м²">0.5</param>
         <param name="Единица измерения">коробка</param>
         <param name="Цвет">оливковый</param>
+        <param name="Стиль">японди, неоклассика</param>
       </offer>
       <offer id="1303" available="true">
         <name>Плитка настенная 25×75 «Терракот» под кирпич</name>
@@ -160,6 +173,7 @@
         <param name="Площадь в упаковке, м²">1.13</param>
         <param name="Единица измерения">коробка</param>
         <param name="Цвет">терракот</param>
+        <param name="Стиль">лофт</param>
       </offer>
       <offer id="1304" available="true">
         <name>Плитка настенная 30×90 «Мрамор классик»</name>
@@ -170,6 +184,7 @@
         <param name="Площадь в упаковке, м²">1.08</param>
         <param name="Единица измерения">коробка</param>
         <param name="Цвет">мрамор</param>
+        <param name="Стиль">неоклассика</param>
       </offer>
       <offer id="1401" available="true">
         <name>Краска интерьерная моющаяся «Белая дымка» 9 л</name>
@@ -179,6 +194,7 @@
         <categoryId>7</categoryId>
         <param name="Объём, л">9</param>
         <param name="Цвет">белый</param>
+        <param name="Стиль">скандинавский, минимализм, японди</param>
       </offer>
       <offer id="1402" available="true">
         <name>Краска интерьерная матовая «Шалфей» 9 л</name>
@@ -188,6 +204,7 @@
         <categoryId>7</categoryId>
         <param name="Объём, л">9</param>
         <param name="Цвет">шалфей</param>
+        <param name="Стиль">скандинавский, японди</param>
       </offer>
       <offer id="1403" available="true">
         <name>Краска интерьерная «Тёплый беж» 9 л</name>
@@ -197,6 +214,7 @@
         <categoryId>7</categoryId>
         <param name="Объём, л">9</param>
         <param name="Цвет">бежевый</param>
+        <param name="Стиль">неоклассика, японди</param>
       </offer>
       <offer id="1404" available="true">
         <name>Краска интерьерная «Графит» 2,7 л</name>
@@ -206,6 +224,7 @@
         <categoryId>7</categoryId>
         <param name="Объём, л">2.7</param>
         <param name="Цвет">графит</param>
+        <param name="Стиль">лофт, минимализм</param>
       </offer>
       <offer id="1405" available="true">
         <name>Краска интерьерная «Песочный лён» 9 л</name>
@@ -215,6 +234,7 @@
         <categoryId>7</categoryId>
         <param name="Объём, л">9</param>
         <param name="Цвет">песочный</param>
+        <param name="Стиль">японди, неоклассика</param>
       </offer>
       <offer id="1501" available="true">
         <name>Дверь межкомнатная гладкая белая эмаль с коробкой</name>
@@ -223,6 +243,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>8</categoryId>
         <param name="Цвет">белый</param>
+        <param name="Стиль">скандинавский, минимализм, японди</param>
       </offer>
       <offer id="1502" available="true">
         <name>Дверь межкомнатная с филёнками «Классика» слоновая кость</name>
@@ -231,6 +252,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>8</categoryId>
         <param name="Цвет">слоновая кость</param>
+        <param name="Стиль">неоклассика</param>
       </offer>
       <offer id="1503" available="true">
         <name>Дверь межкомнатная «Лофт» чёрная с остеклением</name>
@@ -239,6 +261,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>8</categoryId>
         <param name="Цвет">черный</param>
+        <param name="Стиль">лофт, минимализм</param>
       </offer>
       <offer id="1504" available="true">
         <name>Дверь межкомнатная шпон дуб натуральный</name>
@@ -247,6 +270,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>8</categoryId>
         <param name="Цвет">дуб</param>
+        <param name="Стиль">японди, неоклассика, скандинавский</param>
       </offer>
       <offer id="1601" available="true">
         <name>Плинтус МДФ белый 80 мм, 2,4 м</name>
@@ -256,6 +280,7 @@
         <categoryId>9</categoryId>
         <param name="Длина, мм">2400</param>
         <param name="Цвет">белый</param>
+        <param name="Стиль">скандинавский, минимализм, неоклассика</param>
       </offer>
       <offer id="1602" available="true">
         <name>Плинтус МДФ под покраску 100 мм, 2 м</name>
@@ -265,6 +290,7 @@
         <categoryId>9</categoryId>
         <param name="Длина, мм">2000</param>
         <param name="Цвет">белый</param>
+        <param name="Стиль">неоклассика, скандинавский, японди</param>
       </offer>
       <offer id="1603" available="true">
         <name>Плинтус алюминиевый скрытый чёрный 2,7 м</name>
@@ -274,6 +300,7 @@
         <categoryId>9</categoryId>
         <param name="Длина, мм">2700</param>
         <param name="Цвет">черный</param>
+        <param name="Стиль">минимализм, лофт</param>
       </offer>
       <offer id="1701" available="true">
         <name>Светильник точечный встраиваемый белый GU10</name>
@@ -282,6 +309,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>10</categoryId>
         <param name="Цвет">белый</param>
+        <param name="Стиль">скандинавский, минимализм, японди, неоклассика, лофт</param>
       </offer>
       <offer id="1702" available="true">
         <name>Светильник трековый чёрный 20 Вт</name>
@@ -290,6 +318,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>10</categoryId>
         <param name="Цвет">черный</param>
+        <param name="Стиль">лофт, минимализм</param>
       </offer>
       <offer id="1703" available="true">
         <name>Светильник подвесной «Японди» бамбук</name>
@@ -298,6 +327,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>10</categoryId>
         <param name="Цвет">песочный</param>
+        <param name="Стиль">японди</param>
       </offer>
       <offer id="1704" available="true">
         <name>Люстра «Неоклассика» латунь 5 плафонов</name>
@@ -306,6 +336,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>10</categoryId>
         <param name="Цвет">латунь</param>
+        <param name="Стиль">неоклассика</param>
       </offer>
       <offer id="1801" available="true">
         <name>Натяжной потолок матовый белый (за м², с монтажом профиля)</name>
@@ -314,6 +345,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>11</categoryId>
         <param name="Единица измерения">м²</param>
+        <param name="Стиль">скандинавский, минимализм, лофт, неоклассика, японди</param>
       </offer>
       <offer id="1802" available="true">
         <name>Натяжной потолок сатиновый тёплый белый (за м²)</name>
@@ -322,6 +354,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>11</categoryId>
         <param name="Единица измерения">м²</param>
+        <param name="Стиль">японди, неоклассика, скандинавский</param>
       </offer>
       <offer id="1901" available="true">
         <name>Комплект сантехники: подвесной унитаз, раковина с тумбой, смесители, душ</name>
@@ -330,6 +363,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>12</categoryId>
         <param name="Цвет">белый</param>
+        <param name="Стиль">скандинавский, минимализм, японди, лофт</param>
       </offer>
       <offer id="1902" available="true">
         <name>Комплект для санузла «Классика»: унитаз, раковина на пьедестале, смесители латунь</name>
@@ -338,6 +372,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>12</categoryId>
         <param name="Цвет">латунь</param>
+        <param name="Стиль">неоклассика</param>
       </offer>
       <offer id="1903" available="true">
         <name>Смеситель для раковины хром</name>
@@ -346,6 +381,7 @@
         <currencyId>RUR</currencyId>
         <categoryId>12</categoryId>
         <param name="Цвет">хром</param>
+        <param name="Стиль">скандинавский, минимализм, японди, лофт, неоклассика</param>
       </offer>
       <offer id="2001" available="true">
         <name>Клей плиточный усиленный 25 кг</name>

@@ -56,8 +56,10 @@ def test_chains(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ai.image_chain(_ai(image="flux")) == ["yandexart"]  # у Flux нет ключа
     assert ai.image_chain(_ai(image="preview")) == []
     monkeypatch.setattr(s, "gigachat_auth_key", "g")
-    assert ai.llm_chain(_ai()) == ["yandexgpt", "gigachat"]
+    # Сначала российские модели, туннель — последним.
+    assert ai.llm_chain(_ai()) == ["yandexgpt", "gigachat", "tunnel"]
     assert ai.llm_chain(_ai(llm="gigachat")) == ["gigachat"]
+    assert ai.llm_chain(_ai(llm="tunnel")) == ["tunnel"]
     assert ai.llm_chain(_ai(llm="off")) == []
     with pytest.raises(ValueError):
         _ai(openai_model="gpt image; rm -rf")
@@ -152,6 +154,29 @@ async def test_llm_clients(monkeypatch: pytest.MonkeyPatch) -> None:
     assert calls.count("ngw.devices.sberbank.ru") == 1  # токен переиспользуется
     with pytest.raises(llm.LlmError):
         await llm.complete(_ai(llm="yandexgpt"), "s", [{"role": "user", "text": "?"}], transport=t)
+
+
+async def test_llm_tunnel(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = get_settings()
+    monkeypatch.setattr(s, "openai_api_key", "sk-smart-test")
+    monkeypatch.setattr(s, "openai_base_url", "https://tunnel.example/v1")
+    sent: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://tunnel.example/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer sk-smart-test"
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Ламинат"}}]})
+
+    t = httpx.MockTransport(handler)
+    msgs = [{"role": "user", "text": "Звоните +7 999 123-45-67, ул. Ленина д. 5"}]
+    r = await llm.complete(_ai(llm="tunnel"), "Стиль: лофт", msgs, transport=t)
+    assert r.by == "tunnel" and r.text == "Ламинат"
+    body = sent[0]
+    assert body["model"] == "gpt-4o-mini"
+    # За границу — без телефона и адреса.
+    text = json.dumps(body, ensure_ascii=False)
+    assert "999" not in text and "Ленина д. 5" not in text and "[телефон]" in text
 
 
 async def test_designer_chat_and_admin(  # type: ignore[no-untyped-def]

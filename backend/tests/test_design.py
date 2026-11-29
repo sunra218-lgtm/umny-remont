@@ -251,6 +251,11 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
         "balcony",
     ]
 
+    # Картинки платные: можно нарисовать одну комнату, потом остальные.
+    one = await post(client, f"{base}/renders", w.customer, {"room_key": p["rooms"][1]["key"]})
+    assert [x["room_key"] for x in one.json()["renders"]] == [p["rooms"][1]["key"]]
+    bad = await post(client, f"{base}/renders", w.customer, {"room_key": "nope"})
+    assert bad.status_code == 404
     p = (await post(client, f"{base}/renders", w.customer)).json()
     assert len(p["renders"]) == 6 and {x["status"] for x in p["renders"]} == {"queued"}
     async for db in get_session():
