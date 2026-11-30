@@ -181,8 +181,14 @@ async def test_categories_portfolio_and_orders(  # type: ignore[no-untyped-def]
     assert dbid["designer"]["name"] == "Анна Светлова"
     await post(client, f"/api/v1/market-bids/{dbid['id']}/accept", w.customer)
     soul = (await client.get(f"{obj}/soul", headers=w.customer)).json()
-    assert soul["soul"] and soul["contract"]["status"] == "working"
+    # Выбор дизайнера = резерв его оплаты в безопасной сделке; работа — после оплаты.
+    assert soul["soul"] and soul["contract"]["status"] == "funding"
     assert soul["contract"]["fee_kop"] == 9_000_000
+    assert (await client.get(f"{obj}/design", headers=designer)).status_code == 404
+    pid = soul["contract"]["payment"]["id"]
+    await post(client, f"/api/v1/fake-bank/payments/{pid}/pay", w.customer, {})
+    soul = (await client.get(f"{obj}/soul", headers=w.customer)).json()
+    assert soul["contract"]["status"] == "working"
     assert (await client.get(f"{obj}/design", headers=designer)).status_code == 200
     no_done = await post(client, f"/api/v1/market-tasks/{d['id']}/done", w.customer)
     assert no_done.status_code == 409

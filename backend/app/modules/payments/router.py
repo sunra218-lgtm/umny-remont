@@ -29,6 +29,8 @@ class PaymentOut(BaseModel):
     object_id: uuid.UUID
     act_id: uuid.UUID | None
     purchase_order_id: uuid.UUID | None = None
+    furniture_order_id: uuid.UUID | None = None
+    designer_contract_id: uuid.UUID | None = None
     status: PaymentStatus
     amount_kop: int
     breakdown: dict[str, int]
@@ -48,6 +50,8 @@ def payment_out(p: Payment, stage: Stage | None = None, address: str | None = No
         object_id=p.object_id,
         act_id=p.act_id,
         purchase_order_id=p.purchase_order_id,
+        furniture_order_id=p.furniture_order_id,
+        designer_contract_id=p.designer_contract_id,
         status=p.status,
         amount_kop=p.amount_kop,
         breakdown=p.split.get("breakdown", {}),

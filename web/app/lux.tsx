@@ -63,6 +63,25 @@ export type FurnitureLine = {
   image_url: string | null;
 };
 
+/** Оплата через безопасную сделку банка: деньги лежат в банке до приёмки. */
+export type Deal = {
+  id: string;
+  status: string;
+  amount_kop: number;
+  pay_url: string | null;
+};
+
+export const DEAL_STATUS: Record<string, string> = {
+  created: "Счёт готовится",
+  pending_funding: "Ждёт оплаты",
+  held: "Деньги в банке, в безопасной сделке",
+  release_requested: "Банк переводит деньги",
+  released: "Деньги переведены",
+  frozen: "Деньги заморожены до решения администратора",
+  refunded: "Деньги возвращены заказчику",
+  failed: "Перевод не прошёл, администратор повторит",
+};
+
 export type FurnitureOrder = {
   id: string;
   object_id: string;
@@ -86,6 +105,7 @@ export type FurnitureOrder = {
   created_at: string;
   can_edit: boolean;
   can_manage: boolean;
+  payment: Deal | null;
 };
 
 export type LogisticsEstimate = {

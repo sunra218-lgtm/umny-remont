@@ -251,6 +251,8 @@ export type Payment = {
   object_id: string;
   act_id: string | null;
   purchase_order_id: string | null;
+  furniture_order_id?: string | null;
+  designer_contract_id?: string | null;
   status: "created" | "pending_funding" | "held" | "release_requested" | "released" | "frozen" | "refunded" | "failed";
   amount_kop: number;
   breakdown: { work_kop?: number; material_kop?: number; platform_fee_kop?: number };

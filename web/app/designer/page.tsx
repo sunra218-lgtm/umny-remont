@@ -9,6 +9,7 @@ import { parseRub, rub } from "@/lib/format";
 
 import { ErrorNote, Loading, Shell } from "../components";
 import type { DesignInfo } from "../design";
+import { DEAL_STATUS } from "../lux";
 import { CONTRACT_STATUS, type Contract, type Designer } from "../soul";
 
 type Curated = { id: string; address: string; status: string; open_signals: number; worst: string | null };
@@ -133,6 +134,7 @@ function ProjectCard({ c, styles, onChanged }: { c: Contract; styles: Record<str
         {c.style && <span className="muted"> · {styles[c.style] ?? c.style}</span>}
         <br />
         <span className={`badge${["invited", "working"].includes(c.status) ? " warn" : ""}`}>{CONTRACT_STATUS[c.status]}</span>
+        {c.payment && <span className="muted small"> · оплата: {DEAL_STATUS[c.payment.status] ?? c.payment.status}</span>}
         {c.fee_kop !== null && <span className="small"> · {rub(c.fee_kop)}, {c.days} дн.</span>}
       </p>
       {c.message && <p className="pre small">Заказчик: {c.message}</p>}
@@ -178,6 +180,7 @@ function ProfileForm({ profile, styles, onSaved }: { profile: Designer | null; s
     since_year: profile?.since_year ? String(profile.since_year) : "",
     styles: profile?.styles ?? [],
     accepts_projects: profile?.accepts_projects ?? true,
+    inn: profile?.inn ?? "",
   });
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -195,6 +198,7 @@ function ProfileForm({ profile, styles, onSaved }: { profile: Designer | null; s
           since_year: f.since_year ? Number(f.since_year) : null,
           styles: f.styles,
           accepts_projects: f.accepts_projects,
+          inn: f.inn.trim() || null,
         },
       });
       setSaved(true);
@@ -231,6 +235,12 @@ function ProfileForm({ profile, styles, onSaved }: { profile: Designer | null; s
             <input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
           </label>
         </div>
+        <label htmlFor="d-inn">ИНН (самозанятый или ИП)</label>
+        <input id="d-inn" inputMode="numeric" pattern="\d{10}|\d{12}" value={f.inn} onChange={(e) => setF({ ...f, inn: e.target.value })} />
+        <p className="muted small">
+          Оплата за проект приходит на этот ИНН из безопасной сделки банка, когда заказчик утвердит проект.
+          {profile && (profile.bank_ready ? " Выплаты настроены." : " Выплаты включит администратор после проверки.")}
+        </p>
         <span className="field-title">Стили</span>
         <div className="chips" role="group" aria-label="Стили">
           {Object.entries(styles).map(([k, v]) => (
@@ -302,6 +312,31 @@ function Photos({ profile, onChanged }: { profile: Designer; onChanged: () => Pr
   );
 }
 
+/** Код получателя в банке (у Т-Банка — PartnerId) после регистрации дизайнера для выплат. */
+function BankCode({ d, onSaved }: { d: Designer; onSaved: () => Promise<void> }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (d.bank_ready) return null;
+  return (
+    <span className="row">
+      <input aria-label="Код получателя в банке" placeholder="PartnerId" maxLength={64} value={code} onChange={(e) => setCode(e.target.value)} />
+      <button
+        type="button"
+        className="secondary small"
+        disabled={!code.trim()}
+        onClick={() =>
+          void api(`/designers/${d.user_id}/verify`, { method: "PUT", body: { verified: d.verified, bank_partner_id: code } })
+            .then(onSaved)
+            .catch((err) => setError(errorText(err)))
+        }
+      >
+        Сохранить код
+      </button>
+      <ErrorNote text={error} />
+    </span>
+  );
+}
+
 /** Администратор проверяет дизайнеров перед тем, как их увидят заказчики. */
 function VerifyList({ onChanged }: { onChanged: () => Promise<void> }) {
   const [list, setList] = useState<Designer[] | null>(null);
@@ -327,6 +362,11 @@ function VerifyList({ onChanged }: { onChanged: () => Promise<void> }) {
             <span>
               <b>{d.display_name}</b> <span className="muted small">{d.city}</span>
               {!d.verified && <span className="badge warn">на проверке</span>}
+              <span className="muted small">
+                {" "}
+                · ИНН {d.inn || "не указан"} · выплаты {d.bank_ready ? "настроены" : "не настроены"}
+              </span>
+              <BankCode d={d} onSaved={load} />
             </span>
             <button
               type="button"

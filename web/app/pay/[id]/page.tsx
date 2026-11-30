@@ -11,7 +11,19 @@ import type { Payment } from "@/lib/types";
 import { ErrorNote, Loading, Shell } from "../../components";
 
 function backUrl(p: Payment): string {
+  if (p.furniture_order_id) return `/objects/${p.object_id}/furniture`;
+  if (p.designer_contract_id) return `/objects/${p.object_id}/design#designer`;
   return p.purchase_order_id ? `/objects/${p.object_id}#materials` : `/stages/${p.stage_id}`;
+}
+
+function payTitle(p: Payment): string {
+  if (p.furniture_order_id) return "Мебель «Люкс»";
+  if (p.designer_contract_id) return "Дизайн-проект интерьера";
+  return p.purchase_order_id ? "Материалы для ремонта" : `Этап «${p.stage_title}»`;
+}
+
+function backLabel(p: Payment): string {
+  return p.stage_id ? "Вернуться к этапу" : "Вернуться к объекту";
 }
 
 /**
@@ -74,14 +86,14 @@ export default function PayPage() {
         <section className="card">
           <p className="muted">{payment.address}</p>
           <h2>
-            {payment.purchase_order_id ? "Материалы для ремонта" : `Этап «${payment.stage_title}»`}: {rub(payment.amount_kop)}
+            {payTitle(payment)}: {rub(payment.amount_kop)}
           </h2>
           {waiting ? (
             <p>
               {result === "fail"
                 ? "Банк сообщил, что оплата не прошла. Можно вернуться и оплатить ещё раз."
                 : "Ждём подтверждение от банка, обычно это несколько секунд."}{" "}
-              <a href={backUrl(payment)}>{payment.purchase_order_id ? "Вернуться к объекту" : "Вернуться к этапу"}</a>
+              <a href={backUrl(payment)}>{backLabel(payment)}</a>
             </p>
           ) : payment.status === "pending_funding" ? (
             <div className="row">
@@ -95,7 +107,7 @@ export default function PayPage() {
           ) : (
             <p>
               {PAYMENT_STATUS_LABELS[payment.status]}.{" "}
-              <a href={backUrl(payment)}>{payment.purchase_order_id ? "Вернуться к объекту" : "Вернуться к этапу"}</a>
+              <a href={backUrl(payment)}>{backLabel(payment)}</a>
             </p>
           )}
           <ErrorNote text={error} />

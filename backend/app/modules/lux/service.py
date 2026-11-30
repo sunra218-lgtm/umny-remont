@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.ids import uuid7
 from app.core.problems import Problem
 from app.core.security import utcnow
@@ -28,8 +29,19 @@ from app.domain.lux import (
     region,
     to_rub_kop,
 )
-from app.models import FurnitureEvent, FurnitureItem, FurnitureOrder, FurnitureOrderItem
+from app.models import (
+    FurnitureEvent,
+    FurnitureItem,
+    FurnitureOrder,
+    FurnitureOrderItem,
+    Payment,
+    RepairObject,
+)
+from app.models.enums import OrgRole
 from app.modules.lux import integrations as ext
+from app.modules.notifications import service as notes
+from app.modules.payments import service as payments
+from app.modules.payments.bank import Recipient
 
 log = logging.getLogger(__name__)
 
@@ -236,3 +248,87 @@ async def seed_items(db: AsyncSession) -> int:
         )
     await db.commit()
     return len(STARTER_ITEMS)
+
+
+# ---------- оплата через безопасную сделку ----------
+
+
+async def open_payment(
+    db: AsyncSession,
+    order: FurnitureOrder,
+    obj: RepairObject,
+    actor: uuid.UUID,
+    idempotency_key: str | None,
+    ip: str | None,
+) -> Payment:
+    """Счёт на оплату заказа: деньги лежат в банке до приёмки мебели заказчиком."""
+    total = order.total_kop or 0
+    if total <= 0:
+        raise Problem(409, "no-quote", "У заказа нет суммы")
+    return await payments.open_hold(
+        db,
+        object_id=obj.id,
+        amount_kop=total,
+        purpose=f"Мебель по заказу №{order.number}, {obj.address_text}",
+        breakdown={
+            "goods_kop": order.goods_kop or 0,
+            "delivery_kop": order.delivery_kop or 0,
+            "customs_kop": order.customs_kop or 0,
+            "service_kop": order.service_kop or 0,
+        },
+        idempotency_key=idempotency_key,
+        actor=actor,
+        ip=ip,
+        furniture_order_id=order.id,
+    )
+
+
+async def on_paid(db: AsyncSession, payment: Payment) -> bool:
+    """Банк подтвердил оплату. False — заказ уже не ждёт денег, резерв вернётся заказчику."""
+    order = await db.get(FurnitureOrder, payment.furniture_order_id, with_for_update=True)
+    if order is None or order.status != "confirmed":
+        if order is not None:
+            event(db, order, "status", "Повторная оплата возвращена заказчику", None)
+        return False
+    order.status = "paid"
+    event(db, order, "status", f"{ORDER_STATUSES['paid']}: деньги в безопасной сделке", None)
+    to = (
+        [order.manager_id]
+        if order.manager_id
+        else await notes.platform_staff_ids(
+            db, [OrgRole.platform_admin, OrgRole.procurement_manager]
+        )
+    )
+    notes.notify(
+        db,
+        to,
+        "furniture_paid",
+        number=order.number,
+        total=notes.rub(payment.amount_kop),
+        url=notes.url("/lux"),
+    )
+    return True
+
+
+async def maybe_pay_out(db: AsyncSession, order: FurnitureOrder, actor: uuid.UUID | None) -> None:
+    """Деньги за мебель уходят платформе (она рассчитывается с фабриками, перевозчиком и
+    мастерами) на шаге из настройки LUX_PAYOUT_ON."""
+    if order.status != get_settings().lux_payout_on:
+        return
+    payment = await payments.deal_payment(db, lock=True, furniture_order_id=order.id)
+    if payment is None:
+        return  # оплачен по счёту мимо банка
+    await release(db, order, payment, actor)
+
+
+async def release(
+    db: AsyncSession, order: FurnitureOrder, payment: Payment, actor: uuid.UUID | None
+) -> None:
+    inn = get_settings().platform_inn
+    await payments.pay_out(db, payment, [Recipient("platform", inn, payment.amount_kop)], actor)
+
+
+async def on_payout(db: AsyncSession, payment: Payment) -> None:
+    order = await db.get(FurnitureOrder, payment.furniture_order_id)
+    if order is not None:
+        event(db, order, "status", "Деньги из безопасной сделки переведены платформе", None)

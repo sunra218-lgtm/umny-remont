@@ -3,6 +3,10 @@
 Сервис подбирает отделку из каталога, а финальное слово — за живым дизайнером: он правит
 отделку, пишет концепцию и заметки по комнатам, наполняет комнаты предметами и сдаёт проект.
 Утверждённый дизайн дальше меняется только через доработку у дизайнера.
+
+Оплата — через безопасную сделку банка: заказчик соглашается с ценой и оплачивает резерв,
+дизайнер начинает работу, деньги уходят дизайнеру, когда заказчик утвердил проект. Если
+проект отменили после оплаты, деньги заморожены, а кому их отдать, решает администратор.
 """
 
 import asyncio
@@ -30,18 +34,22 @@ from app.models import (
     DesignProject,
     FurnitureItem,
     ObjectAssignment,
+    Payment,
     RepairObject,
     User,
 )
-from app.models.enums import AssignmentRole
+from app.models.enums import AssignmentRole, OrgRole, PaymentStatus
 from app.modules.field.antifraud import NotAnImage, inspect_image
 from app.modules.notifications import service as notes
 from app.modules.objects.router import ensure_assignment
+from app.modules.payments import service as payments
+from app.modules.payments.bank import Recipient, get_bank
+from app.modules.payments.deals import DealOut, deal_out
 
 router = APIRouter(tags=["soul"])
 
 MAX_PHOTOS = 30
-ACTIVE = ("invited", "offered", "working", "submitted")
+ACTIVE = ("invited", "offered", "funding", "working", "submitted")
 
 
 # ---------- дизайнеры ----------
@@ -68,6 +76,9 @@ class DesignerOut(BaseModel):
     photos: list[PhotoOut] = []
     phone: str | None = None  # виден заказчику, когда дизайнер работает над его проектом
     can_edit: bool = False
+    # Реквизиты для выплат видят сам дизайнер и администратор.
+    inn: str | None = None
+    bank_ready: bool | None = None
 
 
 async def _designer_out(
@@ -92,6 +103,7 @@ async def _designer_out(
         .select_from(DesignerContract)
         .where(DesignerContract.designer_id == p.user_id, DesignerContract.status == "approved")
     )
+    own = p.user_id == current.id or current.is_platform_admin
     return DesignerOut(
         user_id=p.user_id,
         display_name=p.display_name,
@@ -112,6 +124,8 @@ async def _designer_out(
         else [],
         phone=phone,
         can_edit=p.user_id == current.id or current.is_platform_admin,
+        inn=p.inn if own else None,
+        bank_ready=bool(p.bank_partner_id) if own else None,
     )
 
 
@@ -164,6 +178,8 @@ class ProfileIn(BaseModel):
     price_m2_kop: int | None = Field(default=None, gt=0, le=10**9)
     since_year: int | None = Field(default=None, ge=1950, le=2100)
     accepts_projects: bool = True
+    # ИНН самозанятого или ИП: на него банк переводит оплату за проекты.
+    inn: str | None = Field(default=None, pattern=r"^(\d{10}|\d{12})$")
 
 
 @router.put("/designers/me", response_model=DesignerOut, summary="Мой профиль дизайнера")
@@ -192,6 +208,8 @@ async def put_me(body: ProfileIn, current: Auth, request: Request, db: DbSession
 
 class VerifyIn(BaseModel):
     verified: bool
+    # Код получателя в банке (у Т-Банка — PartnerId) после регистрации дизайнера для выплат.
+    bank_partner_id: str | None = Field(default=None, max_length=64)
 
 
 @router.put("/designers/{user_id}/verify", response_model=DesignerOut, summary="Проверить")
@@ -205,6 +223,8 @@ async def verify(
         raise Problem(404, "not-found", "Дизайнер не найден")
     was = p.verified_at is not None
     p.verified_at = (p.verified_at or utcnow()) if body.verified else None
+    if body.bank_partner_id is not None:
+        p.bank_partner_id = body.bank_partner_id.strip() or None
     audit(
         db,
         entity_type="designer_profile",
@@ -302,12 +322,14 @@ class ContractOut(BaseModel):
     submitted_at: datetime | None
     approved_at: datetime | None
     created_at: datetime
+    payment: DealOut | None = None
 
 
 class SoulOut(BaseModel):
     soul: bool
     can_change: bool
     is_designer: bool
+    is_admin: bool = False
     finalized_at: datetime | None
     contract: ContractOut | None
     history: list[ContractOut]
@@ -355,6 +377,7 @@ async def _contract_out(
         submitted_at=c.submitted_at,
         approved_at=c.approved_at,
         created_at=c.created_at,
+        payment=await deal_out(db, designer_contract_id=c.id),
     )
 
 
@@ -386,6 +409,7 @@ async def _soul_out(db: DbSession, access: ObjectAccess, current: CurrentUser) -
         soul=access.obj.soul,
         can_change=access.is_customer or access.is_admin,
         is_designer=access.is_designer,
+        is_admin=current.is_platform_admin,
         finalized_at=p.finalized_at if p else None,
         contract=await _contract_out(db, current_c, current, show_phone=True)
         if current_c
@@ -605,8 +629,10 @@ async def accept(contract_id: uuid.UUID, current: Auth, request: Request, db: Db
     c, obj = await _contract(db, current, contract_id)
     access = await _customer_side(db, current, c)
     _need(c, "offered")
-    c.status = "working"
-    await ensure_assignment(db, obj.id, c.designer_id, AssignmentRole.designer)
+    c.status = "funding"
+    await start_funding(
+        db, c, obj, current.id, request.headers.get("idempotency-key"), client_ip(request)
+    )
     audit(
         db,
         entity_type="designer_contract",
@@ -615,9 +641,6 @@ async def accept(contract_id: uuid.UUID, current: Auth, request: Request, db: Db
         actor_id=current.id,
         ip=client_ip(request),
         new={"fee_kop": c.fee_kop},
-    )
-    notes.notify(
-        db, [c.designer_id], "designer_started", url=notes.url(f"/objects/{obj.id}/design")
     )
     await db.commit()
     access = await load_object(db, current, obj.id)
@@ -642,10 +665,22 @@ async def _unassign(db: DbSession, object_id: uuid.UUID, user_id: uuid.UUID) -> 
 async def cancel(contract_id: uuid.UUID, current: Auth, request: Request, db: DbSession) -> SoulOut:
     c, obj = await _contract(db, current, contract_id)
     access = await _customer_side(db, current, c)
-    _need(c, "invited", "offered", "working", "submitted")
+    _need(c, "invited", "offered", "funding", "working", "submitted")
     old = c.status
     c.status = "cancelled"
     await _unassign(db, obj.id, c.designer_id)
+    payment = await payments.deal_payment(db, lock=True, designer_contract_id=c.id)
+    if payment is not None and payment.status == PaymentStatus.held:
+        # Дизайнер мог уже поработать: деньги замораживаются до решения администратора.
+        await payments.run(db, await get_bank().freeze(payment), current.id)
+        notes.notify(db, [c.designer_id], "designer_cancelled", url=notes.url("/designer"))
+        notes.notify(
+            db,
+            await notes.platform_staff_ids(db, [OrgRole.platform_admin]),
+            "designer_settle",
+            address=obj.address_text,
+            url=notes.url(f"/objects/{obj.id}/design#designer"),
+        )
     audit(
         db,
         entity_type="designer_contract",
@@ -742,6 +777,9 @@ async def review(
         if p is not None:
             p.finalized_at, p.finalized_by = now, c.designer_id
         template, action = "design_approved", "designer.approved"
+        payment = await payments.deal_payment(db, lock=True, designer_contract_id=c.id)
+        if payment is not None and payment.status == PaymentStatus.held:
+            await _pay_designer(db, c, payment, current.id)
     else:
         # Доработка: из сданного проекта или после утверждения (тогда дизайн снова открыт).
         _need(c, "submitted", "approved")
@@ -762,6 +800,135 @@ async def review(
         ip=client_ip(request),
     )
     notes.notify(db, [c.designer_id], template, url=notes.url(f"/objects/{obj.id}/design"))
+    await db.commit()
+    access = await load_object(db, current, obj.id)
+    return await _soul_out(db, access, current)
+
+
+# ---------- оплата через безопасную сделку ----------
+
+
+async def start_funding(
+    db: DbSession,
+    c: DesignerContract,
+    obj: RepairObject,
+    actor: uuid.UUID,
+    idempotency_key: str | None,
+    ip: str | None,
+) -> Payment:
+    """Счёт на резерв оплаты дизайнера. Работа начинается, когда деньги легли в банк."""
+    if not c.fee_kop:
+        raise Problem(409, "no-fee", "Дизайнер ещё не назвал цену")
+    return await payments.open_hold(
+        db,
+        object_id=obj.id,
+        amount_kop=c.fee_kop,
+        purpose=f"Дизайн-проект интерьера, {obj.address_text}",
+        breakdown={"designer_kop": c.fee_kop},
+        idempotency_key=idempotency_key,
+        actor=actor,
+        ip=ip,
+        designer_contract_id=c.id,
+    )
+
+
+async def on_paid(db: DbSession, payment: Payment) -> bool:
+    """Банк подтвердил резерв: дизайнер получает доступ к объекту и начинает работу.
+    False — договор уже отменён, деньги вернутся заказчику."""
+    c = await db.get(DesignerContract, payment.designer_contract_id, with_for_update=True)
+    if c is None or c.status != "funding":
+        return False
+    c.status = "working"
+    await ensure_assignment(db, c.object_id, c.designer_id, AssignmentRole.designer)
+    notes.notify(
+        db, [c.designer_id], "designer_started", url=notes.url(f"/objects/{c.object_id}/design")
+    )
+    return True
+
+
+async def _pay_designer(
+    db: DbSession, c: DesignerContract, payment: Payment, actor: uuid.UUID | None
+) -> None:
+    prof = await _profile(db, c.designer_id)
+    recipient = Recipient(
+        "designer",
+        (prof.inn if prof else None) or "",
+        payment.amount_kop,
+        prof.bank_partner_id if prof else None,
+    )
+    await payments.pay_out(db, payment, [recipient], actor)
+
+
+async def on_payout(db: DbSession, payment: Payment) -> None:
+    c = await db.get(DesignerContract, payment.designer_contract_id)
+    if c is not None:
+        notes.notify(
+            db,
+            [c.designer_id],
+            "designer_paid_out",
+            fee=notes.rub(payment.amount_kop),
+            url=notes.url("/designer"),
+        )
+
+
+@router.post(
+    "/designer-contracts/{contract_id}/pay", response_model=SoulOut, summary="Ссылка на оплату"
+)
+async def pay(contract_id: uuid.UUID, current: Auth, request: Request, db: DbSession) -> SoulOut:
+    """Новая ссылка, если прошлая истекла или оплата не прошла; живой счёт не дублируется."""
+    c, obj = await _contract(db, current, contract_id)
+    access = await _customer_side(db, current, c)
+    _need(c, "funding")
+    if await payments.deal_payment(db, designer_contract_id=c.id) is None:
+        await start_funding(
+            db, c, obj, current.id, request.headers.get("idempotency-key"), client_ip(request)
+        )
+    await db.commit()
+    return await _soul_out(db, access, current)
+
+
+class SettleIn(BaseModel):
+    to: str = Field(pattern="^(designer|customer)$")
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+@router.post(
+    "/designer-contracts/{contract_id}/settle",
+    response_model=SoulOut,
+    summary="Кому деньги отменённого проекта (администратор)",
+)
+async def settle(
+    contract_id: uuid.UUID, body: SettleIn, current: Auth, request: Request, db: DbSession
+) -> SoulOut:
+    """Отмена после оплаты или неудачная выплата: администратор отправляет деньги дизайнеру
+    (за сделанную работу или повтор выплаты) либо возвращает заказчику."""
+    if not current.is_platform_admin:
+        raise Problem(403, "forbidden", "Решение принимает администратор")
+    c, obj = await _contract(db, current, contract_id)
+    payment = await payments.deal_payment(db, lock=True, designer_contract_id=c.id)
+    if payment is None or payment.status not in (
+        PaymentStatus.frozen,
+        PaymentStatus.held,
+        PaymentStatus.failed,
+    ):
+        raise Problem(409, "nothing-to-settle", "Нет денег, ожидающих решения")
+    if payment.status == PaymentStatus.held and c.status != "cancelled":
+        raise Problem(409, "in-progress", "Проект в работе: деньги уйдут после утверждения")
+    if body.to == "designer":
+        await _pay_designer(db, c, payment, current.id)
+    else:
+        if payment.status == PaymentStatus.failed:
+            raise Problem(409, "payout-started", "Выплата уже начата, повторите её дизайнеру")
+        await payments.run(db, await get_bank().refund(payment, payment.amount_kop), current.id)
+    audit(
+        db,
+        entity_type="designer_contract",
+        entity_id=c.id,
+        action="designer.settled",
+        actor_id=current.id,
+        ip=client_ip(request),
+        new={"to": body.to, "reason": body.reason.strip()},
+    )
     await db.commit()
     access = await load_object(db, current, obj.id)
     return await _soul_out(db, access, current)

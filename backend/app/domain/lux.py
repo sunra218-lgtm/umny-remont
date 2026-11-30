@@ -107,7 +107,7 @@ ORDER_STATUSES: dict[str, str] = {
     "ordered": "Заказан у фабрики",
     "shipping": "В пути",
     "delivered": "Доставлен на объект",
-    "installed": "Собран и расставлен",
+    "installed": "Собран и принят",
     "cancelled": "Отменён",
 }
 # Кто двигает заказ: c — заказчик, m — менеджер.
@@ -119,7 +119,8 @@ ORDER_TRANSITIONS: dict[str, dict[str, str]] = {
     "paid": {"ordered": "m"},
     "ordered": {"shipping": "m"},
     "shipping": {"delivered": "m"},
-    "delivered": {"installed": "m"},
+    # Приёмку делает заказчик: после неё деньги уходят из безопасной сделки.
+    "delivered": {"installed": "c"},
 }
 
 # Стартовая витрина: условные позиции, чтобы показать каталог. Перед запуском менеджер
