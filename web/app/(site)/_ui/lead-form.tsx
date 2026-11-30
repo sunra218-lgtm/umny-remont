@@ -114,6 +114,16 @@ export function LeadForm({ audience, submitLabel = "Отправить заяв�
           {name.trim()}, свяжемся {channel === "call" ? "по телефону" : `в ${channel === "telegram" ? "Telegram" : "WhatsApp"}`} по номеру{" "}
           <span className="mono">{normalizePhone(phone)}</span> в рабочее время.
         </p>
+        {audience === "client" && (
+          <p className="muted" style={{ marginTop: 10 }}>
+            Не хотите ждать? Войдите в личный кабинет по этому номеру: добавьте квартиру, соберите дизайн-проект с Мирой и
+            посмотрите примерную смету уже сейчас.
+            <br />
+            <Link href="/login" className="btn btn-gold btn-sm" style={{ marginTop: 12 }}>
+              Войти в кабинет
+            </Link>
+          </p>
+        )}
         <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 20 }} onClick={() => setState("idle")}>
           Отправить ещё одну
         </button>

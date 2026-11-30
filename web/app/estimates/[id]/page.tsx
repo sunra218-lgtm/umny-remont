@@ -57,6 +57,24 @@ export default function EstimatePage() {
         <span className={`status status-${est.status}`}>{ESTIMATE_STATUS_LABELS[est.status]}</span>
       </div>
       {est.approved_at && <p className="ok">Утверждена {formatDate(est.approved_at)} простой электронной подписью.</p>}
+      {est.approved_at && est.type === "full" && (
+        <section className="card next-step">
+          <h2>Что дальше</h2>
+          <p>
+            Смета утверждена. Следующий шаг — договор подряда с бригадой: в нём эта смета, график этапов и правила оплаты
+            через резерв в банке. Заказчик подписывает его кодом из СМС на странице объекта.
+          </p>
+          <Link className="button primary" href={`/objects/${est.object_id}#contract`}>
+            Перейти к договору
+          </Link>
+        </section>
+      )}
+      {est.type === "preliminary" && est.status === "submitted" && (
+        <p className="boxed small">
+          Это предварительная смета: по ней видно, сколько примерно стоит ремонт. Точную полную смету сметчик составит после
+          замера — именно она войдёт в договор. Утверждать предварительную не обязательно.
+        </p>
+      )}
       <ErrorNote text={error} />
       {est.can_approve && <Approve est={est} onDone={load} />}
       {est.can_edit && <Editor est={est} stages={stages} act={act} />}

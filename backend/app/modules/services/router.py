@@ -178,6 +178,20 @@ async def create_service_order(
     return await _out(db, order)
 
 
+class ServicePricesOut(BaseModel):
+    survey_kop: int
+    acceptance_kop: int
+
+
+@router.get("/service-prices", response_model=ServicePricesOut, summary="Цены выездов")
+async def service_prices(current: Auth) -> ServicePricesOut:
+    """Заказчик видит цену замера и приёмки до того, как нажмёт «Заказать»."""
+    return ServicePricesOut(
+        survey_kop=default_price(ServiceOrderType.survey),
+        acceptance_kop=default_price(ServiceOrderType.acceptance),
+    )
+
+
 @router.get(
     "/objects/{object_id}/service-orders",
     response_model=list[ServiceOrderOut],

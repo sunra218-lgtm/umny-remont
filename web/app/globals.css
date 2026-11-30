@@ -1773,3 +1773,25 @@ label.file-btn:focus-within {
   margin: 6px 0;
   padding-left: 18px;
 }
+
+/* «Ваш следующий шаг» на странице объекта и после утверждения сметы */
+.card.next-step {
+  border-left: 4px solid var(--accent);
+}
+.card.next-step h2 {
+  margin-bottom: calc(var(--space) / 2);
+}
+
+/* Полный текст договора подряда */
+.contract-text {
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  max-height: 420px;
+  overflow: auto;
+  padding: calc(var(--space) * 1.5);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}

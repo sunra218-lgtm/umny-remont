@@ -20,6 +20,7 @@ from app.modules.cameras.router import router as cameras_router
 from app.modules.catalog.pricelists import router as pricelists_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.checklists.router import router as checklists_router
+from app.modules.contracts.router import router as contracts_router
 from app.modules.daily.router import router as daily_router
 from app.modules.design.designer import router as designer_router
 from app.modules.design.router import router as design_router
@@ -101,6 +102,7 @@ def create_app() -> FastAPI:
     api.include_router(curator_router)
     api.include_router(inspections_router)
     api.include_router(payments_router)
+    api.include_router(contracts_router)
     api.include_router(acts_router)
     api.include_router(disputes_router)
     api.include_router(procurement_router)
