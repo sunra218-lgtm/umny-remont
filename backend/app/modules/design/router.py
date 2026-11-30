@@ -12,7 +12,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.access import ObjectAccess, load_object
 from app.core.audit import audit
@@ -21,7 +21,7 @@ from app.core.ids import uuid7
 from app.core.problems import Problem
 from app.core.security import utcnow
 from app.core.storage import get_storage, signed_file_url
-from app.domain.design import ROOM_SLOTS, ROOM_TYPES, SLOTS, STYLE_KEYS, STYLES
+from app.domain.design import ROOM_SLOTS, ROOM_TYPES, SECURITY_KEYS, SLOTS, STYLE_KEYS, STYLES
 from app.models import DesignMaterial, DesignProject, DesignRender, Organization, StoreFeed
 from app.models.enums import OrgRole
 from app.modules.ai import privacy
@@ -30,7 +30,7 @@ from app.modules.catalog.pricelists import org_name
 from app.modules.design import handoff as flow
 from app.modules.design import integrations as ext
 from app.modules.design import service
-from app.modules.design.service import Estimate, Room
+from app.modules.design.service import Estimate, Room, SecurityOffer
 from app.modules.field.antifraud import NotAnImage, inspect_image
 
 router = APIRouter(tags=["design"])
@@ -271,6 +271,9 @@ class ProjectOut(BaseModel):
     pricing_locked: bool = False
     handoff: HandoffOut | None = None
     unavailable: list[str] = []  # «room:slot», где выбранного товара больше нет в продаже
+    # Системы безопасности: что выбрано и что можно добавить, с ценой под эту квартиру.
+    security: list[str] = []
+    security_offer: list[SecurityOffer] = []
 
 
 async def _project(db: DbSession, object_id: uuid.UUID) -> DesignProject | None:
@@ -360,6 +363,8 @@ async def _out(
             for slot, mid in sel.items()
             if mid in by_id and not by_id[mid].is_active
         ],
+        security=p.security or [],
+        security_offer=await service.security_offer(db, p, org_id),
     )
 
 
@@ -589,6 +594,48 @@ async def choose(
         actor_id=current.id,
         ip=client_ip(request),
         new={"room": room_key, "slot": slot, "material_id": body.material_id},
+    )
+    await db.commit()
+    return await _out(db, p, access, current)
+
+
+class SecurityIn(BaseModel):
+    systems: list[str] = Field(default_factory=list, max_length=len(SECURITY_KEYS))
+
+
+@router.put(
+    "/objects/{object_id}/design/security",
+    response_model=ProjectOut,
+    summary="Системы безопасности в ремонте",
+)
+async def put_security(
+    object_id: uuid.UUID, body: SecurityIn, current: Auth, request: Request, db: DbSession
+) -> ProjectOut:
+    p, access = await _editable(db, current, object_id)
+    unknown = set(body.systems) - set(SECURITY_KEYS)
+    if unknown:
+        raise Problem(422, "bad-security", "Такой системы безопасности нет")
+    chosen = [k for k in SECURITY_KEYS if k in body.systems]
+    if chosen == (p.security or []):
+        return await _out(db, p, access, current)
+    old = p.version
+    p.security = chosen
+    # Смета меняется — новая версия, чтобы сайт предложил пересобрать смету и корзину.
+    # Отделка та же, поэтому картинки и ролик остаются актуальными.
+    p.version += 1
+    await db.execute(
+        update(DesignRender)
+        .where(DesignRender.project_id == p.id, DesignRender.version == old)
+        .values(version=p.version)
+    )
+    audit(
+        db,
+        entity_type="design_project",
+        entity_id=p.id,
+        action="design.security",
+        actor_id=current.id,
+        ip=client_ip(request),
+        new={"systems": chosen},
     )
     await db.commit()
     return await _out(db, p, access, current)

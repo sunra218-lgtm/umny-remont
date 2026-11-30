@@ -89,6 +89,10 @@ class DesignProject(UUIDPk, Timestamps, Base):
     pinned: Mapped[dict[str, list[str]]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default="{}"
     )
+    # Системы безопасности, которые заказчик добавил в ремонт: leak, smoke, alarm, cctv, lock…
+    security: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     # Ролик от внешнего контент-завода (когда подключат).

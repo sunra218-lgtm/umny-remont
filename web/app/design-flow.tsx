@@ -280,7 +280,7 @@ export function HandoffPanel({
   const blocked = project.unavailable.length > 0;
   return (
     <section className="card handoff">
-      <h2>6. Смета и материалы</h2>
+      <h2>7. Смета и материалы</h2>
       {!h ? (
         <p>
           Всё нравится? Соберём из дизайна смету на {rub(estimate.total_kop)} для утверждения и корзину материалов

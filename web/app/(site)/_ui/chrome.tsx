@@ -82,6 +82,7 @@ export function SiteFooter() {
                 {n.label}
               </Link>
             ))}
+            <Link href="/presentation">Презентация для заказчика</Link>
           </div>
           <div>
             <h4>Кабинет</h4>

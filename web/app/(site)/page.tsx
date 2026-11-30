@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 
-import { compareRows, faq, guarantees, pains, priceReasons, processSteps, services, site } from "@/data/site";
+import { compareRows, dealSecurity, faq, guarantees, homeSecurity, offerPillars, pains, priceReasons, processSteps, services, site } from "@/data/site";
 
 import { Assistant } from "./_ui/assistant";
 import { CabinetDemo } from "./_ui/cabinet";
 import { Calculator } from "./_ui/calculator";
 import { ClientMobileBar, Examples, HeroVisual, ScrollButton } from "./_ui/client-parts";
 import { Icon } from "./_ui/icons";
+import { OfferPillars } from "./_ui/offer";
 import { LeadForm } from "./_ui/lead-form";
 import { XRay } from "./_ui/xray";
 
@@ -69,6 +70,11 @@ export default function ClientsPage() {
                 Смотреть демо кабинета
               </ScrollButton>
             </div>
+            <p className="hero-deck">
+              <a href="/presentation" data-cta="hero-presentation">
+                <Icon name="arrow" /> Презентация за 2 минуты: что вы получаете
+              </a>
+            </p>
             <div className="hero-facts">
               <div>
                 <b>Резерв в банке</b>
@@ -113,11 +119,15 @@ export default function ClientsPage() {
       <section className="block" id="services">
         <div className="wrap">
           <div className="head reveal">
-            <span className="eyebrow">Под ключ</span>
+            <span className="eyebrow">Под ключ · что вы получаете</span>
             <h2>От идеи до реализации — в одном месте</h2>
-            <p className="lead">Не нужно искать отдельно дизайнера, прораба, технадзор и магазины. Всё собрано в одном личном кабинете.</p>
+            <p className="lead">
+              Не нужно искать отдельно дизайнера, магазины, прораба, технадзор и охранную компанию. Пять опор ремонта собраны в
+              одном договоре и одном личном кабинете.
+            </p>
           </div>
-          <div className="cards">
+          <OfferPillars pillars={offerPillars} />
+          <div className="cards formats">
             {services.map((v) => (
               <div className="card reveal" key={v.title}>
                 <span className="icon">
@@ -127,6 +137,55 @@ export default function ClientsPage() {
                 <p>{v.text}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Безопасность: сделки и дома */}
+      <section className="block light" id="security">
+        <div className="wrap">
+          <div className="head reveal">
+            <span className="eyebrow">Безопасность</span>
+            <h2>Под защитой и деньги, и ваш дом</h2>
+            <p className="lead">
+              Безопасная сделка на всё время ремонта — и системы безопасности, которые остаются с вами после новоселья.
+            </p>
+          </div>
+          <div className="sec-split">
+            <div className="card reveal">
+              <span className="icon">
+                <Icon name="wallet" />
+              </span>
+              <h3>Безопасная сделка</h3>
+              <ul className="list">
+                {dealSecurity.map((t) => (
+                  <li key={t}>
+                    <Icon name="check" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="reveal">
+              <h3 className="sec-sub">Системы безопасности — прямо в проекте ремонта</h3>
+              <div className="sec-grid">
+                {homeSecurity.map((h) => (
+                  <div className="sec-item" key={h.title}>
+                    <span className="icon">
+                      <Icon name={h.icon} />
+                    </span>
+                    <div>
+                      <b>{h.title}</b>
+                      <p>{h.text}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="fn-note" style={{ marginTop: 16 }}>
+                Добавляются галочкой в дизайн-проекте: кабели и краны прокладываем на черновом этапе, датчики и камеры ставим после
+                отделки. Цена под вашу квартиру — в смете, её можно прикинуть и в калькуляторе ниже.
+              </p>
+            </div>
           </div>
         </div>
       </section>

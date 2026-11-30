@@ -79,6 +79,8 @@ export type DesignProject = {
   pricing_locked: boolean;
   handoff: DesignHandoff | null;
   unavailable: string[];
+  security?: string[];
+  security_offer?: import("./security").SecurityOffer[];
 };
 
 /** Что собрано из дизайна: смета на утверждение и корзина материалов. */
@@ -134,6 +136,7 @@ export type DesignEstimate = {
   works_by_brigade: number;
   works_total: number;
   warnings: string[];
+  security_kop?: number;
 };
 
 /** Округление до тысяч для вилки: «≈ 1,2 млн ₽» читается легче, чем копейки. */

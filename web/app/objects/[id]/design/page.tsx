@@ -12,6 +12,7 @@ import { ErrorNote, Loading, Shell } from "../../../components";
 import { BrigadePicker, HandoffPanel, MaterialPicker, type HandoffResult } from "../../../design-flow";
 import { DesignerChat } from "../../../designer-chat";
 import { DesignTabs, DesignViewer, Step, useDesignTab, useOpenSteps } from "../../../design-view";
+import { SecurityPanel } from "../../../security";
 import { RoomDecor, SoulPanel, type Decor, type Soul } from "../../../soul";
 import {
   RoomPreview,
@@ -244,9 +245,26 @@ export default function DesignPage() {
                   </p>
                 )}
               </Step>
+              <Step
+                num={4}
+                id="step-security"
+                title="Безопасность дома"
+                done={(project.security ?? []).length > 0}
+                summary={securitySummary(project)}
+                open={steps.isOpen("security")}
+                onToggle={() => steps.toggle("security")}
+              >
+                <SecurityPanel
+                  project={project}
+                  busy={busy}
+                  onSave={(systems) =>
+                    run(() => api<DesignProject>(`/objects/${id}/design/security`, { method: "PUT", body: { systems } }))
+                  }
+                />
+              </Step>
               {estimate && (
                 <Step
-                  num={4}
+                  num={5}
                   id="step-cost"
                   title="Сколько это будет стоить"
                   summary={`${roughRub(estimate.low_kop)} – ${roughRub(estimate.high_kop)}${project.pricing_org_name ? ` · ${project.pricing_org_name}` : ""}`}
@@ -269,7 +287,7 @@ export default function DesignPage() {
               <section className="card step-link">
                 <button type="button" className="step-head" onClick={() => setTab("view")}>
                   <span className="step-num" aria-hidden="true">
-                    5
+                    6
                   </span>
                   <span className="step-title">
                     <b>Картинки и ролик</b>
@@ -284,7 +302,7 @@ export default function DesignPage() {
               </section>
               {estimate && (
                 <Step
-                  num={6}
+                  num={7}
                   id="step-handoff"
                   title="Смета и материалы"
                   done={!!project.handoff?.order_id}
@@ -316,7 +334,7 @@ export default function DesignPage() {
   );
 }
 
-const ALL_STEPS = ["style", "plan", "rooms", "cost", "handoff"];
+const ALL_STEPS = ["style", "plan", "rooms", "security", "cost", "handoff"];
 
 /** Какой шаг открыть, пока клиент сам ничего не сворачивал: тот, на котором он сейчас. */
 function currentSteps(p: DesignProject | null): string[] {
@@ -331,6 +349,13 @@ function plural(n: number, one: string, few: string, many: string) {
   if (d === 1 && dd !== 11) return one;
   if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
   return many;
+}
+
+function securitySummary(p: DesignProject): string {
+  const offer = p.security_offer ?? [];
+  const chosen = offer.filter((o) => (p.security ?? []).includes(o.key));
+  if (!chosen.length) return "Сигнализация, камеры, датчики протечки и дыма, умный замок — добавить в ремонт";
+  return `${chosen.map((o) => o.title).join(", ")} · ${roughRub(chosen.reduce((s, o) => s + o.total_kop, 0))}`;
 }
 
 function handoffSummary(p: DesignProject): string {
@@ -673,16 +698,23 @@ function EstimateView({ estimate, children }: { estimate: DesignEstimate; childr
   const groups: [string, DesignLine[]][] = [
     ["Чистовые материалы", estimate.lines.filter((l) => l.kind === "material" && l.group === "finish")],
     ["Черновые материалы", estimate.lines.filter((l) => l.kind === "material" && l.group === "rough")],
-    ["Работы", estimate.lines.filter((l) => l.kind === "work")],
+    ["Системы безопасности", estimate.lines.filter((l) => l.group === "security")],
+    ["Работы", estimate.lines.filter((l) => l.kind === "work" && l.group !== "security")],
   ];
   return (
     <section className="card">
-      <h2>4. Сколько это будет стоить</h2>
+      <h2>5. Сколько это будет стоить</h2>
       <p className="estimate-range">
         {roughRub(estimate.low_kop)} – {roughRub(estimate.high_kop)}
       </p>
       <p>
         Материалы: <b>{rub(estimate.materials_kop)}</b> · Работы: <b>{rub(estimate.works_kop)}</b>
+        {estimate.security_kop ? (
+          <>
+            {" "}
+            · В том числе безопасность: <b>{rub(estimate.security_kop)}</b>
+          </>
+        ) : null}
       </p>
       {estimate.warnings.map((w) => (
         <p key={w} className="note-warn small">
