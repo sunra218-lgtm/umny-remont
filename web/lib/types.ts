@@ -138,6 +138,7 @@ export type ServiceOrder = {
   result_notes: string | null;
   inspector: Person | null;
   created_at: string;
+  address?: string | null;
 };
 
 export type EstimateSummary = {

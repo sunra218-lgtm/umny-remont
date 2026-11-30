@@ -51,7 +51,7 @@ import { LuxSection } from "../../lux";
 import { CuratorSection } from "../../soul";
 import { DailyPlans } from "../../daily";
 import { BasketForm, OrderCard } from "../../orders";
-import { ContractSection, NextStep } from "../../contract";
+import { ContractSection, CrewStep, NextStep } from "../../contract";
 
 export default function ObjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -95,6 +95,7 @@ export default function ObjectPage() {
       )}
       <ErrorNote text={error} />
       <NextStep obj={obj} />
+      <CrewStep obj={obj} />
       <div className="split">
         <div>
           <DesignEntry obj={obj} />
@@ -533,6 +534,8 @@ function Stages({ obj }: { obj: RepairObject }) {
   const [title, setTitle] = useState("");
   const [stageType, setStageType] = useState("");
   const [stop, setStop] = useState(false);
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
@@ -549,11 +552,24 @@ function Stages({ obj }: { obj: RepairObject }) {
     try {
       await api(`/objects/${obj.id}/stages`, {
         method: "POST",
-        body: { title, is_stop_point: stop, stage_type: stageType || null },
+        body: { title, is_stop_point: stop, stage_type: stageType || null, planned_start: start || null, planned_end: end || null },
       });
       setTitle("");
       setStageType("");
       setStop(false);
+      // Следующий этап обычно начинается после этого — подставляем дату.
+      setStart(end ? nextDay(end) : "");
+      setEnd("");
+      await load();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  async function setDates(stage: Stage, patch: { planned_start?: string | null; planned_end?: string | null }) {
+    setError(null);
+    try {
+      await api(`/stages/${stage.id}`, { method: "PATCH", body: patch });
       await load();
     } catch (err) {
       setError(errorText(err));
@@ -562,11 +578,17 @@ function Stages({ obj }: { obj: RepairObject }) {
 
   if (stages === null) return <section className="card"><Loading /></section>;
   if (stages.length === 0 && !obj.access.can_edit_estimates) return null;
+  // Сроки этапов входят в график договора: после утверждения сметы их меняет новая версия.
+  const editDates = obj.access.can_edit_estimates && ["draft", "survey", "estimating"].includes(obj.status);
   return (
-    <section className="card">
+    <section className="card" id="stages">
       <h2>Этапы ремонта</h2>
       {stages.length === 0 ? (
-        <p className="muted">Этапы появятся вместе с полной сметой: по ним идёт оплата и приёмка работ.</p>
+        <p className="muted">
+          {obj.access.can_edit_estimates
+            ? "Добавьте этапы ремонта с датами начала и окончания: по ним идут оплата, приёмка и график в договоре. Потом распределите по этапам позиции полной сметы. Если загружаете смету из Excel, этапы создадутся сами из колонки «Этап»."
+            : "Этапы появятся вместе с полной сметой: по ним идёт оплата и приёмка работ."}
+        </p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -575,6 +597,7 @@ function Stages({ obj }: { obj: RepairObject }) {
                 <th>№</th>
                 <th>Этап</th>
                 <th>Статус</th>
+                <th>Сроки</th>
                 <th className="num">Работы</th>
                 <th className="num">Материалы</th>
               </tr>
@@ -589,6 +612,30 @@ function Stages({ obj }: { obj: RepairObject }) {
                   </td>
                   <td className="nowrap">
                     <span className={`status status-${s.status}`}>{STAGE_STATUS_LABELS[s.status] ?? s.status}</span>
+                  </td>
+                  <td className="nowrap">
+                    {editDates && s.status === "planned" ? (
+                      <span className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                        <input
+                          type="date"
+                          className="small"
+                          aria-label={`Начало этапа «${s.title}»`}
+                          defaultValue={s.planned_start ?? ""}
+                          onBlur={(e) => e.target.value !== (s.planned_start ?? "") && void setDates(s, { planned_start: e.target.value || null })}
+                        />
+                        <input
+                          type="date"
+                          className="small"
+                          aria-label={`Окончание этапа «${s.title}»`}
+                          defaultValue={s.planned_end ?? ""}
+                          onBlur={(e) => e.target.value !== (s.planned_end ?? "") && void setDates(s, { planned_end: e.target.value || null })}
+                        />
+                      </span>
+                    ) : s.planned_start || s.planned_end ? (
+                      `${shortDay(s.planned_start)} — ${shortDay(s.planned_end)}`
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
                   </td>
                   <td className="num">{rub(s.work_budget_kop)}</td>
                   <td className="num">{rub(s.material_budget_kop)}</td>
@@ -622,6 +669,14 @@ function Stages({ obj }: { obj: RepairObject }) {
                 </option>
               ))}
             </select>
+          </div>
+          <div>
+            <label htmlFor="stage-start">Начало</label>
+            <input id="stage-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="stage-end">Окончание</label>
+            <input id="stage-end" type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
           </div>
           <label className="check" style={{ alignSelf: "center" }}>
             <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />
@@ -715,7 +770,7 @@ function Team({ obj, me }: { obj: RepairObject; me: Me }) {
 
   const canRemove = (a: Assignment) => obj.access.is_admin || (a.role === "foreman" && obj.access.can_manage_team);
   return (
-    <section className="card">
+    <section className="card" id="team">
       <h2>Кто работает на объекте</h2>
       {team === null ? (
         <Loading />
@@ -956,4 +1011,15 @@ function Materials({ obj }: { obj: RepairObject }) {
       <ErrorNote text={error} />
     </section>
   );
+}
+
+/** «7 дек.» — дата этапа без перевода часового пояса. */
+function shortDay(d: string | null): string {
+  return d ? new Date(`${d}T12:00:00+03:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "…";
+}
+
+function nextDay(d: string): string {
+  const t = new Date(`${d}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + 1);
+  return t.toISOString().slice(0, 10);
 }

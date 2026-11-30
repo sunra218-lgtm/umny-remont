@@ -86,6 +86,13 @@ async def hold(stage_id: uuid.UUID, current: Auth, request: Request, db: DbSessi
     if obj.status not in (ObjectStatus.contracting, ObjectStatus.active):
         raise Problem(409, "object-not-contracted", "Сначала утвердите полную смету")
     if await contracts.contract_required(db, obj):
+        if await contracts.signed_at(db, obj) is not None:
+            raise Problem(
+                409,
+                "contract-not-signed",
+                "Договор ещё не подписал подрядчик",
+                "Мы отправили подрядчику СМС. Резерв откроется, как только он подпишет договор.",
+            )
         raise Problem(
             409,
             "contract-not-signed",

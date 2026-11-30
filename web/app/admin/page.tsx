@@ -18,6 +18,7 @@ type Tab = "pilot" | "brand" | "ai" | "leads" | "orgs" | "disputes" | "catalog" 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
   const [tab, setTab] = useState<Tab>("pilot");
+  const [orgDraft, setOrgDraft] = useState<Lead | null>(null);
   if (loading || !me?.is_platform_admin) return <Shell><Loading /></Shell>;
   return (
     <Shell wide>
@@ -45,8 +46,15 @@ export default function AdminPage() {
       {tab === "pilot" && <PilotTab />}
       {tab === "brand" && <BrandTab />}
       {tab === "ai" && <AiTab />}
-      {tab === "leads" && <LeadsTab />}
-      {tab === "orgs" && <OrgsTab />}
+      {tab === "leads" && (
+        <LeadsTab
+          onConnect={(lead) => {
+            setOrgDraft(lead);
+            setTab("orgs");
+          }}
+        />
+      )}
+      {tab === "orgs" && <OrgsTab draft={orgDraft} onDraftUsed={() => setOrgDraft(null)} />}
       {tab === "disputes" && <DisputesTab />}
       {tab === "catalog" && <CatalogTab />}
       {tab === "checklists" && <ChecklistsTab />}
@@ -74,7 +82,7 @@ const LEAD_AUDIENCE: Record<Lead["audience"], string> = { client: "Заказч�
 const LEAD_STATUS: Record<Lead["status"], string> = { new: "Новая", in_work: "В работе", done: "Закрыта", spam: "Спам" };
 const LEAD_CHANNEL: Record<string, string> = { telegram: "Telegram", whatsapp: "WhatsApp", call: "Звонок" };
 
-function LeadsTab() {
+function LeadsTab({ onConnect }: { onConnect: (lead: Lead) => void }) {
   const [audience, setAudience] = useState("");
   const [status, setStatus] = useState("");
   const [leads, setLeads] = useState<Lead[] | null>(null);
@@ -167,6 +175,19 @@ function LeadsTab() {
                       <option key={k} value={k}>{v}</option>
                     ))}
                   </select>
+                  {l.audience === "builder" && l.status !== "spam" && (
+                    <button
+                      type="button"
+                      className="secondary small"
+                      style={{ marginTop: 8 }}
+                      onClick={() => {
+                        if (l.status === "new") void setLeadStatus(l, "in_work");
+                        onConnect(l);
+                      }}
+                    >
+                      Подключить подрядчиком
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -179,11 +200,11 @@ function LeadsTab() {
 
 const EMPTY_ORG = { type: "contractor" as OrgType, inn: "", legal_name: "", ogrn: "", kpp: "", bank_bik: "", bank_account: "" };
 
-function OrgsTab() {
+function OrgsTab({ draft, onDraftUsed }: { draft: Lead | null; onDraftUsed: () => void }) {
   const [orgs, setOrgs] = useState<Org[] | null>(null);
   const [selected, setSelected] = useState<Org | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState(EMPTY_ORG);
+  const [creating, setCreating] = useState(Boolean(draft));
+  const [form, setForm] = useState(draft ? { ...EMPTY_ORG, legal_name: draft.company || draft.name } : EMPTY_ORG);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -201,6 +222,14 @@ function OrgsTab() {
     const body = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null]));
     try {
       const org = await api<Org>("/organizations", { method: "POST", body });
+      if (draft) {
+        // Кто оставил заявку — руководитель новой организации, ему уйдёт СМС со входом.
+        await api(`/organizations/${org.id}/members`, {
+          method: "POST",
+          body: { phone: draft.phone, role: "contractor_admin", full_name: draft.name },
+        });
+        onDraftUsed();
+      }
       setForm(EMPTY_ORG);
       setCreating(false);
       await load();
@@ -230,6 +259,12 @@ function OrgsTab() {
         </div>
         {creating && (
           <form onSubmit={create} className="grid2 boxed">
+            {draft && (
+              <p className="muted small" style={{ gridColumn: "1 / -1" }}>
+                По заявке: {draft.name}, {formatPhone(draft.phone)}. Он станет руководителем организации и получит СМС со входом. Проверьте
+                документы, затем отметьте организацию проверенной.
+              </p>
+            )}
             <div>
               <label htmlFor="org-type">Тип</label>
               <select id="org-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as OrgType })}>
@@ -245,7 +280,7 @@ function OrgsTab() {
             {field("bank_account", "Расчётный счёт", "20 цифр")}
             <div className="row">
               <button type="submit" className="primary">Сохранить организацию</button>
-              <button type="button" className="secondary" onClick={() => { setCreating(false); setError(null); }}>
+              <button type="button" className="secondary" onClick={() => { setCreating(false); setError(null); onDraftUsed(); }}>
                 Отменить
               </button>
             </div>
@@ -346,15 +381,26 @@ function OrgDetail({ org, onChanged }: { org: Org; onChanged: (org: Org) => Prom
     }
   }
 
-  const [partner, setPartner] = useState(org.bank_partner_id ?? "");
-  useEffect(() => setPartner(org.bank_partner_id ?? ""), [org.bank_partner_id]);
-  async function savePartner(e: FormEvent) {
+  const initialPay = { bank_bik: org.bank_bik ?? "", bank_account: org.bank_account ?? "", bank_partner_id: org.bank_partner_id ?? "" };
+  const [pay, setPay] = useState(initialPay);
+  useEffect(
+    () => setPay({ bank_bik: org.bank_bik ?? "", bank_account: org.bank_account ?? "", bank_partner_id: org.bank_partner_id ?? "" }),
+    [org.bank_bik, org.bank_account, org.bank_partner_id],
+  );
+  const payChanged = (Object.keys(pay) as (keyof typeof pay)[]).some((k) => pay[k].trim() !== initialPay[k]);
+  async function savePay(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const body = Object.fromEntries(
+      (Object.keys(pay) as (keyof typeof pay)[]).filter((k) => pay[k].trim() !== initialPay[k]).map((k) => [k, pay[k].trim() || null]),
+    );
+    // Счёт проверяется вместе с БИК — отправляем их парой.
+    if ("bank_account" in body || "bank_bik" in body) {
+      body.bank_bik = pay.bank_bik.trim() || null;
+      body.bank_account = pay.bank_account.trim() || null;
+    }
     try {
-      await onChanged(
-        await api<Org>(`/organizations/${org.id}`, { method: "PATCH", body: { bank_partner_id: partner.trim() || null } }),
-      );
+      await onChanged(await api<Org>(`/organizations/${org.id}`, { method: "PATCH", body }));
     } catch (err) {
       setError(errorText(err));
     }
@@ -381,15 +427,27 @@ function OrgDetail({ org, onChanged }: { org: Org; onChanged: (org: Org) => Prom
       </dl>
 
       {(org.type === "contractor" || org.type === "supplier") && (
-        <form onSubmit={savePartner} className="grid2 boxed">
+        <form onSubmit={savePay} className="grid2 boxed">
+          <h3 style={{ gridColumn: "1 / -1", margin: 0 }}>Выплаты</h3>
+          <div>
+            <label htmlFor="o-bik">БИК банка</label>
+            <input id="o-bik" inputMode="numeric" value={pay.bank_bik} maxLength={9} onChange={(e) => setPay({ ...pay, bank_bik: e.target.value })} />
+          </div>
+          <div>
+            <label htmlFor="o-acc">Расчётный счёт</label>
+            <input id="o-acc" inputMode="numeric" value={pay.bank_account} maxLength={20} onChange={(e) => setPay({ ...pay, bank_account: e.target.value })} />
+          </div>
           <div>
             <label htmlFor="o-partner">Код получателя в банке</label>
-            <input id="o-partner" value={partner} maxLength={64} onChange={(e) => setPartner(e.target.value)} />
-            <p className="muted small">Банк выдаёт код после регистрации организации для выплат. Без кода деньги по актам не уходят.</p>
+            <input id="o-partner" value={pay.bank_partner_id} maxLength={64} onChange={(e) => setPay({ ...pay, bank_partner_id: e.target.value })} />
+            <p className="muted small">
+              Банк выдаёт код после регистрации организации для выплат по реквизитам выше. Без кода деньги по актам не уходят, а у
+              подрядчика в «Первых шагах» горит пункт «Реквизиты для выплат».
+            </p>
           </div>
           <div className="row end">
-            <button type="submit" className="secondary" disabled={(org.bank_partner_id ?? "") === partner.trim()}>
-              Сохранить код
+            <button type="submit" className="secondary" disabled={!payChanged}>
+              Сохранить
             </button>
           </div>
         </form>

@@ -23,6 +23,7 @@ from app.models.enums import (
     ServiceOrderStatus,
     ServiceOrderType,
 )
+from app.modules.notifications import service as notes
 from app.modules.objects.router import ensure_assignment
 from app.modules.objects.schemas import PersonOut
 
@@ -60,6 +61,8 @@ class ServiceOrderOut(BaseModel):
     result_notes: str | None
     inspector: PersonOut | None
     created_at: datetime
+    # Адрес — для списка выездов инженера (он видит объект, на который назначен).
+    address: str | None = None
 
 
 def default_price(kind: ServiceOrderType) -> int:
@@ -69,7 +72,9 @@ def default_price(kind: ServiceOrderType) -> int:
 
 async def _out(db: DbSession, order: ServiceOrder) -> ServiceOrderOut:
     inspector = await db.get(User, order.inspector_id) if order.inspector_id else None
+    obj = await db.get(RepairObject, order.object_id)
     return ServiceOrderOut(
+        address=obj.address_text if obj else None,
         id=order.id,
         object_id=order.object_id,
         type=order.type,
@@ -281,6 +286,20 @@ async def schedule(
             "price_kop": order.price_kop,
         },
     )
+    if (old["inspector_id"], old["slot_at"]) != (order.inspector_id, order.slot_at):
+        notes.notify(
+            db,
+            [order.inspector_id],
+            "service_scheduled",
+            kind="замер" if order.type == ServiceOrderType.survey else "приёмка квартиры",
+            address=obj.address_text,
+            when=(
+                order.slot_at.astimezone(notes.MSK).strftime("%d.%m %H:%M")
+                if order.slot_at
+                else "время согласуют"
+            ),
+            url=notes.url("/inspections"),
+        )
     await db.commit()
     await db.refresh(order)
     return await _out(db, order)
@@ -347,6 +366,15 @@ async def complete(
             ip=client_ip(request),
             old={"status": ObjectStatus.survey},
             new={"status": obj.status},
+        )
+        notes.notify(
+            db,
+            await notes.org_member_ids(
+                db, obj.contractor_org_id, [OrgRole.contractor_admin, OrgRole.estimator]
+            ),
+            "survey_done",
+            address=obj.address_text,
+            url=notes.url(f"/objects/{obj.id}#estimates"),
         )
     audit(
         db,

@@ -202,6 +202,13 @@ async def put_me(body: ProfileIn, current: Auth, request: Request, db: DbSession
         ip=client_ip(request),
         new={"display_name": p.display_name},
     )
+    if created:
+        notes.notify(
+            db,
+            await notes.platform_staff_ids(db, [OrgRole.platform_admin]),
+            "designer_review",
+            url=notes.url("/designer"),
+        )
     await db.commit()
     return await _designer_out(db, p, current, full=True)
 
@@ -235,6 +242,8 @@ async def verify(
         old={"verified": was},
         new={"verified": body.verified},
     )
+    if body.verified and not was:
+        notes.notify(db, [p.user_id], "designer_verified", url=notes.url("/designer"))
     await db.commit()
     return await _designer_out(db, p, current, full=True)
 
