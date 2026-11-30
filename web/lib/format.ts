@@ -27,6 +27,10 @@ export function formatPhone(phone: string): string {
   return m ? `+7 ${m[1]} ${m[2]}-${m[3]}-${m[4]}` : phone;
 }
 
+// Ремонты идут в Москве и области: время всегда показываем московское, где бы ни был человек
+// (администратор может сидеть в другом часовом поясе и назначать выезды).
+export const TZ = "Europe/Moscow";
+
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleString("ru-RU", {
     day: "numeric",
@@ -34,7 +38,25 @@ export function formatDate(iso: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: TZ,
   });
+}
+
+/** Время выезда: «2 дек. 2026 г., 18:00 по Москве». */
+export function formatSlot(iso: string): string {
+  return `${formatDate(iso)} по Москве`;
+}
+
+/** ISO → значение для <input type="datetime-local"> по московскому времени. */
+export function toMoscowInput(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(new Date(iso).getTime() + 3 * 3600 * 1000);
+  return d.toISOString().slice(0, 16);
+}
+
+/** Значение <input type="datetime-local">, введённое по Москве (UTC+3, без перехода на летнее время) → ISO. */
+export function fromMoscowInput(local: string): string {
+  return new Date(`${local}:00+03:00`).toISOString();
 }
 
 export function describeDevice(ua: string | null): string {

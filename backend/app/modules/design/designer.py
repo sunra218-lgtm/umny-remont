@@ -40,6 +40,7 @@ from app.models import (
 from app.modules.ai import llm
 from app.modules.ai import settings as ai_settings
 from app.modules.ai.privacy import scrub
+from app.modules.contracts import router as contracts
 from app.modules.design import handoff as flow
 from app.modules.design import service
 from app.modules.design.service import Room
@@ -121,7 +122,11 @@ STEPS: list[tuple[Step, str]] = [
     ("rooms", "Загрузите план БТИ или впишите комнаты и площади — тогда посчитаю расход."),
     ("finishes", "Выберите отделку в каждой комнате — я уже предложила варианты под стиль."),
     ("brigade", "Выберите бригаду — посчитаю работы по её прайсу."),
-    ("handoff", "Нажмите «Собрать смету и корзину» — смета уйдёт вам на утверждение."),
+    (
+        "handoff",
+        "Нажмите «Собрать смету и корзину материалов» в дизайн-проекте — получится "
+        "предварительная смета и корзина. Точную смету составим после замера.",
+    ),
     ("done", "Дизайн собран: смета и корзина готовы. Дальше — замер и договор с бригадой."),
 ]
 
@@ -152,6 +157,7 @@ class DesignerOut(BaseModel):
     step: int
     steps: int = len(STEPS) - 1
     next_step: str
+    next_link: str | None = None
     ai: bool  # отвечает ли языковая модель (иначе — подсказки по правилам)
 
 
@@ -280,6 +286,17 @@ async def context(db: DbSession, p: DesignProject | None, org_id: uuid.UUID | No
                 )
         except Exception as exc:  # noqa: BLE001
             log.warning("Безопасность для Миры не посчитана: %s", exc)
+        try:
+            offers = await flow.compare(db, p)
+            cheapest = min((o.total_kop for o in offers), default=None)
+            for o in offers:
+                best = " — лучшая цена" if len(offers) > 1 and o.total_kop == cheapest else ""
+                lines.append(
+                    f"Бригада {scrub(o.name)}: работы {_rub(o.works_kop)}, всего с материалами "
+                    f"{_rub(o.total_kop)}{best}."
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Цены бригад для Миры не посчитаны: %s", exc)
         alts = _alternatives(p, rooms, materials, mats)
         if alts:
             lines.append("Другие варианты из каталога (что можно поставить кнопкой «Заменить»):")
@@ -371,8 +388,8 @@ NEXT_BY_STATUS = {
     "survey": "Дождитесь замера: после него сметчик подготовит полную смету.",
     "estimating": "Сметчик готовит полную смету. Когда она придёт, проверьте позиции и утвердите "
     "её кодом из СМС на странице объекта.",
-    "contracting": "Подпишите договор с бригадой на странице объекта — после этого начнутся "
-    "работы по этапам.",
+    "contracting": "Подпишите договор подряда на странице объекта (блок «Договор подряда»), затем "
+    "зарезервируйте деньги на первый этап — после этого начнутся работы.",
     "active": "Следите за этапами на странице объекта: оплата уходит бригаде только за "
     "принятые работы.",
     "dispute": "По объекту открыт спор: куратор разбирается, спорный этап на паузе.",
@@ -387,6 +404,8 @@ class Journey:
 
     text: str  # для модели
     next_step: str
+    # design | services | estimates | contract | stage:<id> — кнопка у подсказки
+    link: str | None = None
 
 
 async def journey(
@@ -415,10 +434,13 @@ async def journey(
             .order_by(ServiceOrder.created_at)
         )
     ).scalars()
+    survey: str | None = None
     for o in orders:
         st = str(o.status.value if hasattr(o.status, "value") else o.status)
         if st == "cancelled":
             continue
+        if str(getattr(o.type, "value", o.type)) == "survey":
+            survey = st
         kind = (
             "Замер"
             if str(o.type.value if hasattr(o.type, "value") else o.type) == "survey"
@@ -490,8 +512,56 @@ async def journey(
 
     # Следующий шаг: пока ремонт не начался и дизайн не собран — шаг дизайна.
     nxt = NEXT_BY_STATUS.get(status, STEPS[min(step, len(STEPS) - 1)][1])
-    if status in ("draft", "survey", "estimating") and step < len(STEPS) - 1:
+    # Куда ведёт кнопка у подсказки на странице объекта.
+    link: str | None = {"draft": "services", "estimating": "estimates"}.get(status)
+    if (
+        status == "estimating"
+        and estimates is not None
+        and str(getattr(estimates.type, "value", estimates.type)) == "full"
+        and estimates.approved_at is None
+    ):
+        nxt = (
+            "Полная смета после замера готова: откройте её на странице объекта (блок «Сметы»), "
+            "проверьте позиции и утвердите кодом из СМС."
+        )
+        link = "estimates"
+    elif status in ("draft", "survey", "estimating") and step < len(STEPS) - 1:
         nxt = STEPS[step][1]
+        link = "design"
+    elif status in ("draft", "survey") and survey in ("created", "scheduled", "paid"):
+        link = None
+        nxt = (
+            "Замер заказан: менеджер согласует с вами время и оплату выезда. После замера "
+            "сметчик подготовит полную смету, и вы утвердите её кодом из СМС."
+        )
+    elif status == "contracting":
+        if obj.contractor_org_id is None:
+            nxt = (
+                "Полная смета утверждена. Платформа назначает подрядчика — после этого на "
+                "странице объекта появится договор."
+            )
+        elif await contracts.signed_at(db, obj) is None:
+            link = "contract"
+            nxt = (
+                "Прочитайте и подпишите договор подряда на странице объекта (блок «Договор "
+                "подряда») кодом из СМС. После этого можно резервировать деньги на первый этап."
+            )
+        else:
+            first_stage = next(
+                (
+                    s
+                    for s in stages
+                    if str(getattr(s.status, "value", s.status)) in ("funding", "planned")
+                ),
+                None,
+            )
+            link = f"stage:{first_stage.id}" if first_stage else None
+            nxt = (
+                f"Договор подписан. Зарезервируйте деньги на этап «{scrub(first_stage.title)}»: "
+                "они лежат в банке и уйдут бригаде только после вашей приёмки."
+                if first_stage
+                else "Договор подписан. Резервируйте деньги на этапы на странице объекта."
+            )
     elif status == "active" and stages:
 
         def first(*sts: str) -> Stage | None:
@@ -499,6 +569,8 @@ async def journey(
                 (s for s in stages if str(getattr(s.status, "value", s.status)) in sts), None
             )
 
+        cur = first("acceptance", "funding", "in_progress", "inspection", "ready")
+        link = f"stage:{cur.id}" if cur else None
         if (cur := first("acceptance")) is not None:
             nxt = (
                 f"Этап «{scrub(cur.title)}» ждёт вашей приёмки: откройте его на странице объекта, "
@@ -515,7 +587,7 @@ async def journey(
                 f"Сейчас идёт этап «{scrub(cur.title)}»{end}. Фотоотчёты появляются на странице "
                 "объекта; когда бригада сдаст этап, я подскажу, что проверить."
             )
-    return Journey(text="\n".join(lines), next_step=nxt)
+    return Journey(text="\n".join(lines), next_step=nxt, link=link)
 
 
 # ---------- проверка цен в ответе ----------
@@ -651,6 +723,23 @@ def _rules(question: str, step: int, ctx: str, j: Journey | None = None) -> str:
             "сверху то, что есть в наличии, дешёвые первыми, рядом видно разницу в цене. "
             "Стоимость ремонта пересчитается сразу."
         )
+    if any(w in q for w in ("дальше", "следующ", "что делать", "с чего начать")):
+        return nxt
+    if "бригад" in q or "подрядчик" in q:
+        offers = [ln for ln in ctx.splitlines() if ln.startswith("Бригада ")]
+        if offers:
+            return (
+                "Цены бригад на ваш проект:\n"
+                + "\n".join("— " + ln.removeprefix("Бригада ") for ln in offers[:5])
+                + "\nСравнить и выбрать можно в шаге «Сколько это будет стоить» → «Сравнить "
+                "цены бригад». Все бригады проверены платформой, деньги им уходят только за "
+                f"принятые этапы. {nxt}"
+            )
+        return (
+            "Сравнить цены проверенных бригад на ваш проект можно в шаге «Сколько это будет "
+            "стоить» → «Сравнить цены бригад»: у каждой видно, сколько стоят работы по её "
+            f"прайсу. Деньги бригаде уходят только за принятые этапы. {nxt}"
+        )
     if j and any(w in q for w in _TIME_WORDS):
         stages = [ln for ln in j.text.splitlines() if re.match(r"\d+\. ", ln)]
         if stages:
@@ -706,7 +795,9 @@ async def get_designer(object_id: uuid.UUID, current: Auth, db: DbSession) -> De
     step = progress(p, org_id is not None)
     j = await journey(db, access, p, step)
     ai = await ai_settings.load(db)
-    return DesignerOut(step=step, next_step=j.next_step, ai=bool(ai_settings.llm_chain(ai)))
+    return DesignerOut(
+        step=step, next_step=j.next_step, next_link=j.link, ai=bool(ai_settings.llm_chain(ai))
+    )
 
 
 async def _history(

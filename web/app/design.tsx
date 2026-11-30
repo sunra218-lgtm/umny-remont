@@ -278,7 +278,7 @@ export function DesignEntry({ obj }: { obj: RepairObject }) {
       {project ? (
         <>
           <p>
-            {project.rooms.length} помещ. · {project.rooms.reduce((s, r) => s + r.area, 0).toFixed(1)} м²
+            {project.rooms.length} помещ. · {project.rooms.reduce((s, r) => s + r.area, 0).toFixed(1).replace(".", ",")} м²
           </p>
           {estimate && (
             <p>
@@ -289,10 +289,10 @@ export function DesignEntry({ obj }: { obj: RepairObject }) {
               </span>
             </p>
           )}
-          {project.handoff?.estimate_status === "submitted" && project.handoff.estimate_id && (
-            <p className="note-warn small">
-              Смета из дизайна ждёт вашего утверждения:{" "}
-              <Link href={`/estimates/${project.handoff.estimate_id}`}>открыть смету</Link>
+          {project.handoff?.estimate_id && ["draft", "survey"].includes(obj.status) && (
+            <p className="muted small">
+              Предварительная смета из дизайна:{" "}
+              <Link href={`/estimates/${project.handoff.estimate_id}`}>открыть</Link>. Точную смету составим после замера.
             </p>
           )}
           <Link className="button primary" href={`/objects/${obj.id}/design`}>

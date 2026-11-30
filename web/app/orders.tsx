@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 
 import { api, errorText } from "@/lib/api";
-import { DELIVERY_STATUS_LABELS, formatDate, ORDER_STATUS_LABELS, parseRub, qty, rub } from "@/lib/format";
+import { DELIVERY_STATUS_LABELS, formatDate, fromMoscowInput, ORDER_STATUS_LABELS, parseRub, qty, rub } from "@/lib/format";
 import type { Org, PurchaseOrder, Stage } from "@/lib/types";
 
 import { ErrorNote } from "./components";
@@ -168,11 +168,11 @@ export function OrderCard({
           className="row"
           onSubmit={(e) => {
             e.preventDefault();
-            void run("ship", { delivery_slot_at: slot ? new Date(slot).toISOString() : null });
+            void run("ship", { delivery_slot_at: slot ? fromMoscowInput(slot) : null });
           }}
         >
           <label className="inline">
-            Когда привезут
+            Когда привезут (по Москве)
             <input type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} />
           </label>
           <button className="primary" disabled={busy}>

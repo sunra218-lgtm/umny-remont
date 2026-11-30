@@ -96,6 +96,25 @@ export function ObjectMarket({ obj, onChanged }: { obj: RepairObject; onChanged:
   const [changes, setChanges] = useState<ContractorChange[]>([]);
   const [error, setError] = useState<string | null>(null);
   const mode = obj.match_mode ?? "platform";
+  // Бригада, по прайсу которой заказчик считал дизайн-проект: подсказка ему и администратору.
+  const [designPick, setDesignPick] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (obj.contractor_org_id || !owner) return;
+    void api<{ pricing_org_id: string | null; pricing_org_name: string | null } | null>(`/objects/${obj.id}/design`).then(
+      (p) => setDesignPick(p?.pricing_org_id && p.pricing_org_name ? { id: p.pricing_org_id, name: p.pricing_org_name } : null),
+      () => setDesignPick(null),
+    );
+  }, [obj.id, obj.contractor_org_id, owner]);
+
+  async function assign(orgId: string) {
+    setError(null);
+    try {
+      await api(`/objects/${obj.id}/contractor`, { method: "PUT", body: { contractor_org_id: orgId } });
+      await onChanged();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -159,7 +178,27 @@ export function ObjectMarket({ obj, onChanged }: { obj: RepairObject; onChanged:
             </button>
           </div>
         )}
-        {choosing && mode === "platform" && <p className="muted">Администратор платформы назначит подрядчика и сообщит вам.</p>}
+        {obj.contractor_org_id && obj.contractor_name && (
+          <p>
+            <Link href={`/contractors/${obj.contractor_org_id}`}>{obj.contractor_name}</Link>
+            <span className="muted small"> · проверенный подрядчик платформы</span>
+          </p>
+        )}
+        {choosing && mode === "platform" && designPick && obj.access.is_customer && (
+          <p>
+            В дизайн-проекте вы считали цену по бригаде «{designPick.name}». Администратор учтёт ваш выбор и назначит
+            подрядчика после замера.
+          </p>
+        )}
+        {choosing && mode === "platform" && designPick && obj.access.is_admin && (
+          <p className="boxed">
+            Заказчик выбрал в дизайн-проекте: <b>{designPick.name}</b>{" "}
+            <button type="button" className="secondary small" onClick={() => void assign(designPick.id)}>
+              Назначить подрядчиком
+            </button>
+          </p>
+        )}
+        {choosing && mode === "platform" && !designPick && <p className="muted">Администратор платформы назначит подрядчика и сообщит вам.</p>}
         {mode === "market" && choosing && (!task || task.status !== "open") && (
           <TaskForm objectId={obj.id} area={obj.area_m2} initial={task?.status === "closed" ? task : null} category="repair" onSaved={() => void load()} />
         )}

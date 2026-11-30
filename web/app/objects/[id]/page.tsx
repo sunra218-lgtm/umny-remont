@@ -12,6 +12,9 @@ import {
   ESTIMATE_TYPE_LABELS,
   formatDate,
   formatPhone,
+  formatSlot,
+  fromMoscowInput,
+  toMoscowInput,
   FRAUD_FLAG_LABELS,
   OBJECT_STATUS_LABELS,
   OBJECT_STEPS,
@@ -48,6 +51,7 @@ import { LuxSection } from "../../lux";
 import { CuratorSection } from "../../soul";
 import { DailyPlans } from "../../daily";
 import { BasketForm, OrderCard } from "../../orders";
+import { ContractSection, NextStep } from "../../contract";
 
 export default function ObjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -90,12 +94,14 @@ export default function ObjectPage() {
         </ol>
       )}
       <ErrorNote text={error} />
+      <NextStep obj={obj} />
       <div className="split">
         <div>
           <DesignEntry obj={obj} />
           <ObjectMarket obj={obj} onChanged={load} />
           <ServiceOrders obj={obj} me={me} onObjectChanged={load} />
           <Estimates obj={obj} />
+          <ContractSection obj={obj} onSigned={load} />
           <Stages obj={obj} />
           <ObjectDays obj={obj} />
           <Materials obj={obj} />
@@ -193,6 +199,10 @@ function ServiceOrders({ obj, me, onObjectChanged }: { obj: RepairObject; me: Me
   const [ordering, setOrdering] = useState<"survey" | "acceptance" | null>(null);
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [prices, setPrices] = useState<{ survey_kop: number; acceptance_kop: number } | null>(null);
+  useEffect(() => {
+    void api<{ survey_kop: number; acceptance_kop: number }>("/service-prices").then(setPrices, () => setPrices(null));
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -232,7 +242,7 @@ function ServiceOrders({ obj, me, onObjectChanged }: { obj: RepairObject; me: Me
   const canAcceptance = obj.access.can_order_services && !["cancelled", "completed"].includes(obj.status) && !active("acceptance");
 
   return (
-    <section className="card">
+    <section className="card" id="services">
       <h2>Выезды специалиста</h2>
       {orders === null ? (
         <Loading />
@@ -257,6 +267,12 @@ function ServiceOrders({ obj, me, onObjectChanged }: { obj: RepairObject; me: Me
             {SERVICE_TYPE_LABELS[ordering]}: когда вам удобно и как попасть в квартиру (необязательно)
           </label>
           <textarea id="so-comment" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Например: будни после 18:00, домофон 10" />
+          {prices && (
+            <p className="muted small">
+              Стоимость выезда — {rub(ordering === "survey" ? prices.survey_kop : prices.acceptance_kop)}. Менеджер позвонит,
+              согласует время и расскажет, как оплатить. Платите только после того, как время согласовано.
+            </p>
+          )}
           <div className="row" style={{ marginTop: 12 }}>
             <button type="submit" className="primary">
               Заказать {ordering === "survey" ? "замер" : "приёмку"}
@@ -271,12 +287,12 @@ function ServiceOrders({ obj, me, onObjectChanged }: { obj: RepairObject; me: Me
           <div className="row" style={{ marginTop: 16 }}>
             {canSurvey && (
               <button className="primary" onClick={() => setOrdering("survey")}>
-                Заказать замер
+                Заказать замер{prices ? ` · ${rub(prices.survey_kop)}` : ""}
               </button>
             )}
             {canAcceptance && (
               <button className="secondary" onClick={() => setOrdering("acceptance")}>
-                Заказать приёмку
+                Заказать приёмку{prices ? ` · ${rub(prices.acceptance_kop)}` : ""}
               </button>
             )}
           </div>
@@ -302,7 +318,7 @@ function OrderRow({
 }) {
   const [scheduling, setScheduling] = useState(false);
   const [inspectorId, setInspectorId] = useState(order.inspector?.id ?? "");
-  const [slot, setSlot] = useState(order.slot_at ? order.slot_at.slice(0, 16) : "");
+  const [slot, setSlot] = useState(toMoscowInput(order.slot_at));
   const [price, setPrice] = useState(String(order.price_kop / 100));
   const [finishing, setFinishing] = useState(false);
   const [notes, setNotes] = useState("");
@@ -315,13 +331,22 @@ function OrderRow({
         <div>
           <b>{SERVICE_TYPE_LABELS[order.type]}</b> · {rub(order.price_kop)}
           <div className="muted">
-            {order.slot_at ? `${formatDate(order.slot_at)}` : "Время согласуем по телефону"}
+            {order.slot_at ? formatSlot(order.slot_at) : "Время согласуем по телефону"}
             {order.inspector ? ` · инженер ${personName(order.inspector)}` : ""}
           </div>
         </div>
         <span className={`status status-${order.status}`}>{SERVICE_STATUS_LABELS[order.status]}</span>
       </div>
       {order.customer_comment && <p className="muted small">Пожелания: {order.customer_comment}</p>}
+      {obj.access.is_customer && order.status === "created" && (
+        <p className="small">Менеджер позвонит, чтобы согласовать время выезда.</p>
+      )}
+      {obj.access.is_customer && order.status === "scheduled" && (
+        <p className="small">
+          Время согласовано. Как оплатить выезд, менеджер сообщит в мессенджере или по телефону. После оплаты статус сменится на
+          «Оплачен».
+        </p>
+      )}
       {order.result_notes && <p>Итог выезда: {order.result_notes}</p>}
       <div className="row" style={{ marginTop: 8 }}>
         {isAdmin && ["created", "scheduled", "paid"].includes(order.status) && !scheduling && (
@@ -354,7 +379,7 @@ function OrderRow({
             void run(() =>
               api(`/service-orders/${order.id}/schedule`, {
                 method: "POST",
-                body: { inspector_id: inspectorId, slot_at: new Date(slot).toISOString(), price_kop: priceKop },
+                body: { inspector_id: inspectorId, slot_at: fromMoscowInput(slot), price_kop: priceKop },
               }),
             ).then(() => setScheduling(false));
           }}
@@ -371,7 +396,7 @@ function OrderRow({
             </select>
           </div>
           <div>
-            <label htmlFor={`slot-${order.id}`}>Дата и время</label>
+            <label htmlFor={`slot-${order.id}`}>Дата и время (по Москве)</label>
             <input id={`slot-${order.id}`} type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} />
           </div>
           <div>
@@ -443,7 +468,7 @@ function Estimates({ obj }: { obj: RepairObject }) {
 
   const editor = obj.access.can_edit_estimates;
   return (
-    <section className="card">
+    <section className="card" id="estimates">
       <h2>Сметы</h2>
       {list === null ? (
         <Loading />
@@ -453,17 +478,25 @@ function Estimates({ obj }: { obj: RepairObject }) {
         </p>
       ) : (
         <ul className="list">
-          {list.map((e) => (
-            <li key={e.id}>
-              <div>
-                <Link href={`/estimates/${e.id}`}>
-                  {ESTIMATE_TYPE_LABELS[e.type]} смета, версия {e.version}
-                </Link>
-                <div className="muted">{rub(e.total_kop)}</div>
-              </div>
-              <span className={`status status-${e.status}`}>{ESTIMATE_STATUS_LABELS[e.status]}</span>
-            </li>
-          ))}
+          {list.map((e) => {
+            // Предварительная смета теряет смысл, как только сметчик прислал полную после замера.
+            const replaced = e.type === "preliminary" && list.some((x) => x.type === "full" && x.status !== "draft");
+            return (
+              <li key={e.id}>
+                <div>
+                  <Link href={`/estimates/${e.id}`}>
+                    {ESTIMATE_TYPE_LABELS[e.type]} смета, версия {e.version}
+                  </Link>
+                  <div className="muted">{rub(e.total_kop)}</div>
+                </div>
+                {replaced ? (
+                  <span className="muted small">заменена полной</span>
+                ) : (
+                  <span className={`status status-${e.status}`}>{ESTIMATE_STATUS_LABELS[e.status]}</span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {editor && (
@@ -772,8 +805,9 @@ function Feed({ obj }: { obj: RepairObject }) {
         error ? null : <Loading />
       ) : items.length === 0 ? (
         <p className="muted">
-          Пока нет фото. Прораб снимает их в приложении бригады: ссылку для входа можно отправить в разделе «Кто работает на
-          объекте».
+          {obj.access.can_manage_team
+            ? "Пока нет фото. Прораб снимает их в приложении бригады: ссылку для входа можно отправить в разделе «Кто работает на объекте»."
+            : "Пока нет фото. Когда начнутся работы, прораб будет каждый день снимать их по чек-листу — они появятся здесь."}
         </p>
       ) : (
         <>

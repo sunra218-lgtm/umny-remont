@@ -17,6 +17,7 @@ from app.core.problems import Problem
 from app.domain.statuses import ensure_transition
 from app.models import Act, Payment, Stage
 from app.models.enums import ObjectStatus, PaymentStatus, PaymentType, StageStatus
+from app.modules.contracts import router as contracts
 from app.modules.payments import service
 from app.modules.payments.bank import BankEvent, get_bank
 
@@ -84,6 +85,13 @@ async def hold(stage_id: uuid.UUID, current: Auth, request: Request, db: DbSessi
     obj = access.obj
     if obj.status not in (ObjectStatus.contracting, ObjectStatus.active):
         raise Problem(409, "object-not-contracted", "Сначала утвердите полную смету")
+    if await contracts.contract_required(db, obj):
+        raise Problem(
+            409,
+            "contract-not-signed",
+            "Сначала подпишите договор подряда",
+            "Договор на странице объекта: прочитайте и подпишите его кодом из СМС.",
+        )
     if stage.status not in (StageStatus.planned, StageStatus.funding):
         raise Problem(409, "stage-funded", "Деньги на этот этап уже зарезервированы")
     existing = await service.active_hold(db, stage.id)

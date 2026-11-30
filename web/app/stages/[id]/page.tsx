@@ -8,6 +8,7 @@ import { api, errorText } from "@/lib/api";
 import { useRequireAuth } from "@/lib/auth";
 import {
   formatDate,
+  fromMoscowInput,
   FRAUD_FLAG_LABELS,
   INSPECTION_RESULT_LABELS,
   personName,
@@ -86,11 +87,11 @@ export default function StagePage() {
       <ErrorNote text={error} />
       <div className="split">
         <div>
-          <Disputes detail={detail} onChanged={load} />
           <Money detail={detail} onChanged={load} />
-          <Acts detail={detail} onChanged={load} />
+          <Acts detail={detail} checklist={checklist} onChanged={load} />
           <Actions detail={detail} checklist={checklist} onChanged={load} />
           <Photos detail={detail} onChanged={load} />
+          <Disputes detail={detail} onChanged={load} />
         </div>
         <div>
           <Checklist checklist={checklist} />
@@ -327,7 +328,7 @@ function Inspections({
     try {
       await api(`/stages/${stage.id}/inspections`, {
         method: "POST",
-        body: { inspector_id: inspector, scheduled_at: slot ? new Date(slot).toISOString() : null },
+        body: { inspector_id: inspector, scheduled_at: slot ? fromMoscowInput(slot) : null },
       });
       await onChanged();
     } catch (err) {
@@ -393,7 +394,7 @@ function Inspections({
               </option>
             ))}
           </select>
-          <label htmlFor="insp-slot">Дата и время выезда</label>
+          <label htmlFor="insp-slot">Дата и время выезда (по Москве)</label>
           <input id="insp-slot" type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} />
           <button type="submit" className="secondary" disabled={!inspector}>
             Назначить выезд
@@ -539,11 +540,16 @@ function Money({ detail, onChanged }: { detail: StageDetail; onChanged: () => Pr
       )}
       {payments.some((p) => p.status === "failed") && !current && <p className="muted">Прошлая оплата не прошла, можно попробовать ещё раз.</p>}
       <ErrorNote text={error} />
+      {error?.includes("договор") && (
+        <Link className="button secondary" href={`/objects/${detail.object_id}#contract`}>
+          Открыть договор
+        </Link>
+      )}
     </section>
   );
 }
 
-function Acts({ detail, onChanged }: { detail: StageDetail; onChanged: () => Promise<void> }) {
+function Acts({ detail, checklist, onChanged }: { detail: StageDetail; checklist: StageChecklist; onChanged: () => Promise<void> }) {
   const [acts, setActs] = useState<Act[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [signing, setSigning] = useState<{ actId: string; signatureId: string; debug: string | null } | null>(null);
@@ -583,6 +589,8 @@ function Acts({ detail, onChanged }: { detail: StageDetail; onChanged: () => Pro
   }
 
   if (acts === null) return null;
+  const required = checklist.items.filter((i) => i.photo_required).length;
+  const missingPhotos = checklist.items.filter((i) => i.photo_required && i.photos === 0).length;
   const open = acts.find((a) => !["rejected"].includes(a.status));
   const canCreate = detail.can_work && !detail.is_customer && stage.status === "acceptance" && !open;
   if (acts.length === 0 && !canCreate) return null;
@@ -626,6 +634,12 @@ function Acts({ detail, onChanged }: { detail: StageDetail; onChanged: () => Pro
             >
               {detail.is_customer && (
                 <p className="muted">После подписи деньги этапа уйдут подрядчику. Подписывайте, только если работы приняты.</p>
+              )}
+              {detail.is_customer && missingPhotos > 0 && (
+                <p className="note-warn small">
+                  В фотоотчёте нет снимков по {missingPhotos} из {required} обязательных пунктов чек-листа. Перед подписью
+                  осмотрите работы сами или закажите эксперта на приёмку на странице объекта.
+                </p>
               )}
               <label htmlFor="act-code">Код из СМС</label>
               <input id="act-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />

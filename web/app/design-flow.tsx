@@ -209,10 +209,14 @@ export function BrigadePicker({
                   <span>
                     <Link href={`/contractors/${b.org_id}`}>{b.name}</Link>
                     {b.rating !== null && <span className="muted small"> ★ {b.rating.toFixed(1)}</span>}
+                    {list.length > 1 && b.total_kop === Math.min(...list.map((x) => x.total_kop)) && (
+                      <span className="badge">лучшая цена</span>
+                    )}
                     <br />
                     <span className="muted small">
                       работы {rub(b.works_kop)} · всего с материалами {rub(b.total_kop)}
-                      {b.covered < b.works_total && ` · в прайсе ${b.covered} из ${b.works_total} работ`}
+                      {b.covered < b.works_total &&
+                        ` · ${b.works_total - b.covered} из ${b.works_total} работ нет в прайсе бригады, взяли среднюю цену`}
                     </span>
                   </span>
                   {b.chosen ? (
@@ -254,7 +258,7 @@ const ORDER_TEXT: Record<string, string> = {
 
 const ESTIMATE_TEXT: Record<string, string> = {
   draft: "Смета готовится.",
-  submitted: "Смета ждёт вашего утверждения кодом из СМС.",
+  submitted: "Это предварительная смета по дизайну. Точную смету сметчик составит после замера — её вы утвердите кодом из СМС.",
   approved: "Смета утверждена.",
 };
 
@@ -306,7 +310,7 @@ export function HandoffPanel({
                   <span className="muted small">{ESTIMATE_TEXT[h.estimate_status ?? "draft"]}</span>
                 </span>
                 <Link className="button secondary" href={`/estimates/${h.estimate_id}`}>
-                  {h.estimate_status === "submitted" ? "Посмотреть и утвердить" : "Открыть смету"}
+                  Открыть смету
                 </Link>
               </li>
             )}
