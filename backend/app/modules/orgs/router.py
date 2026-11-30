@@ -14,6 +14,7 @@ from app.core.security import utcnow
 from app.models import DeviceSession, Organization, OrgMember, User
 from app.models.enums import ROLES_BY_ORG_TYPE, OrgRole, OrgType, SessionKind
 from app.modules.auth.service import get_or_create_user
+from app.modules.notifications import service as notes
 from app.modules.orgs.schemas import MemberAdd, MemberOut, OrgCreate, OrgOut, OrgUpdate
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -23,6 +24,18 @@ ORG_MANAGERS = {
     OrgType.contractor: {OrgRole.contractor_admin},
     OrgType.supplier: {OrgRole.supplier_manager},
     OrgType.platform: set(),
+}
+
+
+# Как роль звучит в СМС о подключении. Прорабу СМС не шлём: ему руководитель отправляет
+# ссылку для приложения бригады со страницы объекта.
+ROLE_IN_SMS = {
+    OrgRole.contractor_admin: "руководитель",
+    OrgRole.estimator: "сметчик",
+    OrgRole.inspector: "инженер технадзора",
+    OrgRole.procurement_manager: "менеджер закупок",
+    OrgRole.platform_admin: "администратор",
+    OrgRole.supplier_manager: "менеджер поставщика",
 }
 
 
@@ -151,6 +164,14 @@ async def verify_org(
             actor_id=current.id,
             ip=client_ip(request),
         )
+        if org.type == OrgType.contractor:
+            notes.notify(
+                db,
+                await notes.org_member_ids(db, org.id, [OrgRole.contractor_admin]),
+                "org_verified",
+                org=org.legal_name,
+                url=notes.url("/objects"),
+            )
         await db.commit()
         await db.refresh(org)
     return _out(org)
@@ -231,6 +252,15 @@ async def add_member(
         ip=client_ip(request),
         new={"org_id": org.id, "user_id": user.id, "role": body.role},
     )
+    if body.role in ROLE_IN_SMS and user.id != current.id:
+        notes.notify(
+            db,
+            [user.id],
+            "org_member_added",
+            org=org.legal_name,
+            role=ROLE_IN_SMS[body.role],
+            url=notes.url("/login"),
+        )
     await db.commit()
     await db.refresh(member)
     return MemberOut(

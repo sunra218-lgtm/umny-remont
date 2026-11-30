@@ -14,6 +14,17 @@ import { cacheGet, cacheSet, LiteGate } from "./parts";
 
 type ObjectWithStages = { obj: RepairObject; stages: Stage[] };
 
+// Фото снимают, пока этап в работе или на проверке. До резерва денег работать нельзя,
+// а принятый этап уже закрыт.
+const CAN_SHOOT = ["ready", "in_progress", "inspection", "acceptance"];
+const LITE_STAGE_NOTE: Record<string, string> = {
+  planned: "Деньги на этап ещё не в резерве — не начинайте работы.",
+  funding: "Заказчик резервирует деньги. Начинать можно, когда статус станет «Готов к работе».",
+  inspection: "Ждём инженера технадзора. Не закрывайте скрытые работы до проверки.",
+  acceptance: "Этап на приёмке у заказчика.",
+  frozen: "По этапу спор: работы на паузе до решения.",
+};
+
 export default function LiteHome() {
   return (
     <LiteGate>
@@ -164,6 +175,7 @@ function Home() {
                         {STAGE_STATUS_LABELS[s.status] ?? s.status}
                         {s.is_stop_point && " · проверка технадзора"}
                       </div>
+                      {LITE_STAGE_NOTE[s.status] && <div className="small">{LITE_STAGE_NOTE[s.status]}</div>}
                     </div>
                     <div className="row">
                       {s.status === "ready" && online && (
@@ -182,12 +194,14 @@ function Home() {
                       >
                         Как делать
                       </Link>
-                      <Link
-                        className="button primary"
-                        href={`/lite/capture?stage=${s.id}&title=${encodeURIComponent(s.title)}&address=${encodeURIComponent(obj.address_text)}`}
-                      >
-                        Снять отчёт
-                      </Link>
+                      {CAN_SHOOT.includes(s.status) && (
+                        <Link
+                          className="button primary"
+                          href={`/lite/capture?stage=${s.id}&title=${encodeURIComponent(s.title)}&address=${encodeURIComponent(obj.address_text)}`}
+                        >
+                          Снять отчёт
+                        </Link>
+                      )}
                     </div>
                   </li>
                 ))}

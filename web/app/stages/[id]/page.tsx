@@ -515,7 +515,11 @@ function Money({ detail, onChanged }: { detail: StageDetail; onChanged: () => Pr
             )}
           </dl>
           {current.status === "held" && (
-            <p className="muted">Деньги лежат в банке и уйдут подрядчику только после того, как вы подпишете акт этапа.</p>
+            <p className="muted">
+              {detail.is_customer
+                ? "Деньги лежат в банке и уйдут подрядчику только после того, как вы подпишете акт этапа."
+                : "Деньги заказчика лежат в банке. Сдайте этап и подпишите акт — после подписи заказчика банк переведёт их подрядчику."}
+            </p>
           )}
           {current.status === "pending_funding" && detail.is_customer && current.pay_url && (
             <a className="button primary" href={current.pay_url}>

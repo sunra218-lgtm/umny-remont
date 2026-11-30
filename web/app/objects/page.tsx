@@ -9,6 +9,7 @@ import { formatDate, OBJECT_STATUS_LABELS, personName } from "@/lib/format";
 import type { Page, RepairObject } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../components";
+import { CrewOnboarding } from "../crew";
 
 export default function ObjectsPage() {
   const { me, loading } = useRequireAuth();
@@ -32,6 +33,7 @@ export default function ObjectsPage() {
 
   if (loading || !me) return <Shell><Loading /></Shell>;
   const isStaff = me.memberships.length > 0;
+  const bossOf = me.memberships.filter((m) => m.org_type === "contractor" && m.role === "contractor_admin");
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -91,12 +93,17 @@ export default function ObjectsPage() {
         </section>
       )}
       {!creating && <ErrorNote text={error} />}
+      {objects !== null &&
+        bossOf.map((m) => <CrewOnboarding key={m.org_id} orgId={m.org_id} hasObjects={objects.length > 0} />)}
       {objects === null ? (
         <Loading />
       ) : objects.length === 0 ? (
         <section className="card empty">
           {isStaff ? (
-            <p>Пока нет объектов, на которые вас назначили.</p>
+            <p>
+              Пока нет объектов, на которые вас назначили.
+              {bossOf.length > 0 && " Объект появится здесь, когда заказчик выберет вас по отклику или платформа назначит вас подрядчиком."}
+            </p>
           ) : (
             <>
               <p>Добавьте квартиру, чтобы заказать замер и получить смету.</p>

@@ -5,8 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, errorText } from "@/lib/api";
 import { useRequireAuth } from "@/lib/auth";
-import { formatDate, STAGE_STATUS_LABELS } from "@/lib/format";
-import type { EngineerQuestion, Inspection, Page } from "@/lib/types";
+import { formatDate, formatSlot, personName, SERVICE_TYPE_LABELS, STAGE_STATUS_LABELS } from "@/lib/format";
+import type { EngineerQuestion, Inspection, Page, ServiceOrder } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../components";
 
@@ -28,11 +28,13 @@ export default function InspectionsPage() {
     <Shell>
       <h1>Выезды технадзора</h1>
       <ErrorNote text={error} />
+      <Visits isAdmin={me.is_platform_admin} />
+      <h2>Проверки этапов</h2>
       {items === null ? (
         error ? null : <Loading />
       ) : items.length === 0 ? (
         <section className="card empty">
-          <p>Открытых выездов нет. Когда администратор назначит вас на проверку, она появится здесь.</p>
+          <p>Открытых проверок нет. Когда администратор назначит вас на проверку этапа, она появится здесь.</p>
         </section>
       ) : (
         <ul className="cards">
@@ -53,6 +55,43 @@ export default function InspectionsPage() {
       )}
       <Questions />
     </Shell>
+  );
+}
+
+/** Замеры и «Умные приёмки» квартир, на которые назначен инженер. Итог выезда — на странице объекта. */
+function Visits({ isAdmin }: { isAdmin: boolean }) {
+  const [items, setItems] = useState<ServiceOrder[] | null>(null);
+  useEffect(() => {
+    api<ServiceOrder[]>("/service-orders")
+      .then((all) => setItems(all.filter((o) => o.status === "scheduled" || o.status === "paid")))
+      .catch(() => setItems([]));
+  }, []);
+  if (items === null) return null;
+  return (
+    <>
+      <h2>Замеры и приёмки квартир</h2>
+      {items.length === 0 ? (
+        <section className="card empty">
+          <p>Назначенных замеров и приёмок нет. Когда администратор назначит вас, придёт СМС, а выезд появится здесь.</p>
+        </section>
+      ) : (
+        <ul className="cards">
+          {items.map((o) => (
+            <li key={o.id}>
+              <Link href={`/objects/${o.object_id}#services`} className="card linkcard">
+                <b>{o.address}</b>
+                <div>{SERVICE_TYPE_LABELS[o.type]}</div>
+                <div className="muted">
+                  {o.slot_at ? formatSlot(o.slot_at) : "Время согласуют"} ·{" "}
+                  {o.status === "paid" ? "оплачен — после выезда внесите итог" : "ждёт оплаты заказчиком"}
+                </div>
+                {isAdmin && o.inspector && <div className="muted">Инженер: {personName(o.inspector)}</div>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

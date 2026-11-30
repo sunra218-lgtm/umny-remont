@@ -8,6 +8,7 @@ import { describeDevice, formatDate, formatPhone, ORG_TYPE_LABELS, ROLE_LABELS }
 import type { AppNotification, Device, Me, OrgDevice } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../components";
+import { TeamSection } from "../crew";
 
 export default function CabinetPage() {
   const { me, loading, reload } = useRequireAuth();
@@ -124,6 +125,12 @@ export default function CabinetPage() {
       {me.memberships
         .filter((m) => m.role === "contractor_admin")
         .map((m) => (
+          <TeamSection key={`team-${m.org_id}`} orgId={m.org_id} orgName={m.org_name} meId={me.id} />
+        ))}
+
+      {me.memberships
+        .filter((m) => m.role === "contractor_admin")
+        .map((m) => (
           <TeamDevices key={m.org_id} orgId={m.org_id} orgName={m.org_name} me={me} />
         ))}
 
@@ -208,7 +215,7 @@ function TeamDevices({ orgId, orgName, me }: { orgId: string; orgName: string; m
       {devices === null ? (
         error ? null : <Loading />
       ) : others.length === 0 ? (
-        <p className="muted">Сотрудники пока не входили. Прорабу отправьте ссылку для входа со страницы объекта.</p>
+        <p className="muted">Сотрудники пока не входили. Прорабу отправьте ссылку для входа со страницы объекта (блок «Кто работает на объекте»).</p>
       ) : (
         <ul className="list">
           {others.map((d) => (

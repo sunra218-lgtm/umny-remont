@@ -1,5 +1,6 @@
-"""Договор подряда: заказчик читает и подписывает его кодом из СМС после утверждения полной
-сметы и назначения подрядчика. Без подписанного договора деньги на этапы не резервируются."""
+"""Договор подряда: после утверждения полной сметы и назначения подрядчика его подписывают кодом
+из СМС обе стороны — сначала заказчик, затем руководитель подрядчика. Пока договор не подписан
+обеими сторонами, деньги на этапы не резервируются."""
 
 import hashlib
 import uuid
@@ -16,8 +17,9 @@ from app.core.deps import Auth, DbSession, client_ip
 from app.core.problems import Problem
 from app.core.redis import get_redis
 from app.models import Estimate, Organization, RepairObject, Signature, Stage, User
-from app.models.enums import EstimateType, OrgType, SignedDocumentType
+from app.models.enums import EstimateType, OrgRole, OrgType, SignedDocumentType
 from app.modules.contracts import template
+from app.modules.notifications import service as notes
 from app.modules.signing.service import confirm_signature, request_signature
 
 router = APIRouter(tags=["Договор"])
@@ -50,7 +52,10 @@ class ContractOut(BaseModel):
     stages: list[ContractStage] = []
     needs_name: bool = False
     text: str | None = None
+    # Подпись заказчика и подпись руководителя подрядчика.
     signed_at: datetime | None = None
+    contractor_signed_at: datetime | None = None
+    # Кто сейчас может подписать: заказчик (первым) или руководитель подрядчика (после него).
     can_sign: bool = False
 
 
@@ -105,15 +110,51 @@ async def signed_at(db: AsyncSession, obj: RepairObject) -> datetime | None:
     ).scalar_one_or_none()
 
 
+async def contractor_signed_at(db: AsyncSession, obj: RepairObject) -> datetime | None:
+    """Когда руководитель подрядчика подписал договор на текущую смету с текущим подрядчиком.
+
+    Подрядчик подписывает только после заказчика (см. sign_request), поэтому любая другая
+    подпись этого документа — подпись подрядчика."""
+    est = await approved_full_estimate(db, obj.id)
+    if est is None or obj.contractor_org_id is None:
+        return None
+    return (
+        await db.execute(
+            select(Signature.signed_at)
+            .where(
+                Signature.document_type == SignedDocumentType.contract,
+                Signature.document_id == document_id(est.id, obj.contractor_org_id),
+                Signature.user_id != obj.customer_id,
+                Signature.signed_at.is_not(None),
+            )
+            .order_by(Signature.signed_at)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
 async def contract_required(db: AsyncSession, obj: RepairObject) -> bool:
-    """Нужна ли подпись договора перед резервом денег на этап.
+    """Нужна ли ещё подпись договора (любой из сторон) перед резервом денег на этап.
 
     Договор привязан к утверждённой полной смете: пока её нет, этапы без суммы и резервировать
     нечего, а проверка суммы этапа остаётся за резервом.
     """
     if await approved_full_estimate(db, obj.id) is None:
         return False
-    return await signed_at(db, obj) is None
+    return await signed_at(db, obj) is None or await contractor_signed_at(db, obj) is None
+
+
+def _signer(access: ObjectAccess, customer_at: datetime | None, crew_at: datetime | None) -> str:
+    """Чья очередь подписывать у этого пользователя: customer, contractor или пусто."""
+    if access.is_customer and customer_at is None:
+        return "customer"
+    if (
+        OrgRole.contractor_admin in access.contractor_roles
+        and customer_at is not None
+        and crew_at is None
+    ):
+        return "contractor"
+    return ""
 
 
 async def _build(
@@ -177,6 +218,7 @@ async def _build(
         ],
     )
     when = await signed_at(db, obj)
+    crew_when = await contractor_signed_at(db, obj)
     return ContractOut(
         ready=True,
         estimate_id=est.id,
@@ -192,10 +234,11 @@ async def _build(
             )
             for s in data.stages
         ],
-        needs_name=len(name) < 5,
+        needs_name=access.is_customer and len(name) < 5,
         text=template.render(data),
         signed_at=when,
-        can_sign=access.is_customer and when is None,
+        contractor_signed_at=crew_when,
+        can_sign=bool(_signer(access, when, crew_when)),
     ), est
 
 
@@ -219,15 +262,23 @@ async def sign_request(
     object_id: uuid.UUID, body: SignRequestIn, current: Auth, request: Request, db: DbSession
 ) -> SignRequestOut:
     access = await load_object(db, current, object_id)
-    if not access.is_customer:
-        raise Problem(403, "forbidden", "Договор подписывает заказчик")
-    if body.full_name:
+    if not (access.is_customer or OrgRole.contractor_admin in access.contractor_roles):
+        raise Problem(403, "forbidden", "Договор подписывают заказчик и руководитель подрядчика")
+    if body.full_name and access.is_customer:
         current.user.full_name = body.full_name.strip()
     out, est = await _build(db, access)
     if not out.ready or est is None or access.obj.contractor_org_id is None:
         raise Problem(409, "contract-not-ready", "Договор ещё не готов", out.waiting_for)
-    if out.signed_at is not None:
-        raise Problem(409, "contract-signed", "Договор уже подписан")
+    side = _signer(access, out.signed_at, out.contractor_signed_at)
+    if not side:
+        if access.is_customer or out.contractor_signed_at is not None:
+            raise Problem(409, "contract-signed", "Договор уже подписан")
+        raise Problem(
+            409,
+            "customer-signs-first",
+            "Сначала договор подписывает заказчик",
+            "Мы пришлём СМС, когда заказчик подпишет договор.",
+        )
     if out.needs_name:
         raise Problem(422, "full-name-required", "Укажите ФИО полностью — они войдут в договор")
     result = await request_signature(
@@ -257,11 +308,14 @@ async def sign_confirm(
     object_id: uuid.UUID, body: SignConfirmIn, current: Auth, request: Request, db: DbSession
 ) -> ContractOut:
     access = await load_object(db, current, object_id, lock=True)
-    if not access.is_customer:
-        raise Problem(403, "forbidden", "Договор подписывает заказчик")
+    if not (access.is_customer or OrgRole.contractor_admin in access.contractor_roles):
+        raise Problem(403, "forbidden", "Договор подписывают заказчик и руководитель подрядчика")
     out, est = await _build(db, access)
     if not out.ready or est is None or access.obj.contractor_org_id is None:
         raise Problem(409, "contract-not-ready", "Договор ещё не готов", out.waiting_for)
+    side = _signer(access, out.signed_at, out.contractor_signed_at)
+    if not side:
+        raise Problem(409, "contract-signed", "Договор уже подписан")
     doc = document_id(est.id, access.obj.contractor_org_id)
     signature = await db.get(Signature, body.signature_id, with_for_update=True)
     if (
@@ -276,10 +330,11 @@ async def sign_confirm(
         db,
         entity_type="object",
         entity_id=access.obj.id,
-        action="contract.signed",
+        action="contract.signed" if side == "customer" else "contract.signed_contractor",
         actor_id=current.id,
         ip=client_ip(request),
         new={
+            "side": side,
             "signature_id": signature.id,
             "document_hash": signature.document_hash,
             "version": template.VERSION,
@@ -289,6 +344,17 @@ async def sign_confirm(
             "text": text,
         },
     )
+    obj = access.obj
+    if side == "customer":
+        notes.notify(
+            db,
+            await notes.org_member_ids(db, obj.contractor_org_id, [OrgRole.contractor_admin]),
+            "contract_to_sign",
+            address=obj.address_text,
+            url=notes.url(f"/objects/{obj.id}#contract"),
+        )
+    else:
+        notes.notify(db, [obj.customer_id], "contract_signed", url=notes.url(f"/objects/{obj.id}"))
     await db.commit()
     out, _ = await _build(db, access)
     return out

@@ -14,7 +14,7 @@ from app.core.redis import get_redis
 from app.core.security import utcnow
 from app.domain.statuses import ensure_transition
 from app.models import Estimate, EstimateItem, PriceItem, Signature, Stage
-from app.models.enums import EstimateType, ObjectStatus, SignedDocumentType
+from app.models.enums import EstimateType, ObjectStatus, OrgRole, SignedDocumentType
 from app.modules.estimates import service
 from app.modules.estimates.schemas import (
     EstimateCreate,
@@ -29,6 +29,7 @@ from app.modules.estimates.schemas import (
     SignRequestOut,
 )
 from app.modules.estimates.xlsx import ImportError_, parse_xlsx, template_xlsx
+from app.modules.notifications import service as notes
 from app.modules.objects.router import next_stage_seq
 from app.modules.signing.service import confirm_signature, request_signature
 
@@ -642,6 +643,17 @@ async def approve(
             "total_kop": est.total_work_kop + est.total_material_kop + est.reserve_kop,
         },
     )
+    if est.type == EstimateType.full:
+        notes.notify(
+            db,
+            await notes.org_member_ids(
+                db, obj.contractor_org_id, [OrgRole.contractor_admin, OrgRole.estimator]
+            ),
+            "estimate_approved",
+            amount=notes.rub(est.total_work_kop + est.total_material_kop + est.reserve_kop),
+            address=obj.address_text,
+            url=notes.url(f"/objects/{obj.id}"),
+        )
     await db.commit()
     await db.refresh(est)
     return await _out(db, est, access)

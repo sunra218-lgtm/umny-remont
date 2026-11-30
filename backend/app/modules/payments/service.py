@@ -133,9 +133,17 @@ async def apply_event(
             )
             notes.notify(
                 db,
-                [*bosses, obj.customer_id],
+                [obj.customer_id],
                 "payment_released",
                 stage=stage.title,
+                address=obj.address_text,
+            )
+            notes.notify(
+                db,
+                bosses,
+                "payout_sent",
+                stage=stage.title,
+                amount=notes.rub(act.work_kop + act.material_kop if act else payment.amount_kop),
                 address=obj.address_text,
             )
         if payment.furniture_order_id:

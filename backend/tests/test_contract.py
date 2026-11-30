@@ -63,7 +63,9 @@ async def test_contract_sign_unlocks_stage_reserve(
     seen = await client.get(f"/api/v1/objects/{w.object_id}/contract", headers=w.boss)
     assert seen.status_code == 200 and seen.json()["can_sign"] is False
     sign = f"/api/v1/objects/{w.object_id}/contract/sign"
-    assert (await post(client, f"{sign}/request", w.boss, {})).status_code == 403
+    early = await post(client, f"{sign}/request", w.boss, {})
+    assert early.status_code == 409 and early.json()["type"].endswith("customer-signs-first")
+    assert (await post(client, f"{sign}/request", w.estimator, {})).status_code == 403
 
     # Мира и подсказка на странице объекта ведут к договору.
     mira = f"/api/v1/objects/{w.object_id}/design/designer"
@@ -91,6 +93,20 @@ async def test_contract_sign_unlocks_stage_reserve(
     body = done.json()
     assert body["signed_at"] and not body["can_sign"] and "Иванова Анна Сергеевна" in body["text"]
     assert (await post(client, f"{sign}/request", w.customer, {})).status_code == 409
+
+    # Договор подписывают обе стороны: пока подрядчик не подписал, резерв закрыт.
+    hint = (await client.get(mira, headers=w.customer)).json()
+    assert hint["next_link"] == "contract" and "подрядчик" in hint["next_step"]
+    assert (await post(client, hold_url, w.customer)).status_code == 409
+    req = (await post(client, f"{sign}/request", w.boss, {})).json()
+    crew = await post(
+        client,
+        f"{sign}/confirm",
+        w.boss,
+        {"signature_id": req["signature_id"], "code": req["debug_code"]},
+    )
+    assert crew.status_code == 200, crew.text
+    assert crew.json()["contractor_signed_at"] and crew.json()["signed_at"]
 
     hint = (await client.get(mira, headers=w.customer)).json()
     assert hint["next_link"] == f"stage:{stages[0]['id']}" and "Электрика" in hint["next_step"]

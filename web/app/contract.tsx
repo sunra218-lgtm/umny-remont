@@ -20,6 +20,7 @@ type Contract = {
   needs_name: boolean;
   text: string | null;
   signed_at: string | null;
+  contractor_signed_at: string | null;
   can_sign: boolean;
 };
 
@@ -50,6 +51,42 @@ export function NextStep({ obj }: { obj: RepairObject }) {
   );
 }
 
+type CrewHint = { text: string | null; link: string | null; act_now: boolean; team_hint: string | null };
+
+/** Бригаде сверху страницы объекта: что сделать сейчас или чего ждём. */
+export function CrewStep({ obj }: { obj: RepairObject }) {
+  const [hint, setHint] = useState<CrewHint | null>(null);
+  const crew = Boolean(obj.access.is_crew || obj.access.can_edit_estimates) && !obj.access.is_customer && !obj.access.is_admin;
+  useEffect(() => {
+    if (!crew) return;
+    void api<CrewHint>(`/objects/${obj.id}/crew-step`).then(setHint, () => setHint(null));
+  }, [obj, crew]);
+  if (!hint || (!hint.text && !hint.team_hint)) return null;
+  const link = crewLink(obj.id, hint.link);
+  return (
+    <section className={hint.act_now ? "card next-step" : "card"} aria-live="polite">
+      <h2>{hint.act_now ? "Что сделать сейчас" : "Что сейчас происходит"}</h2>
+      {hint.text && <p>{hint.text}</p>}
+      {link && (
+        <Link className={hint.act_now ? "button primary" : "button secondary"} href={link.href}>
+          {link.label}
+        </Link>
+      )}
+      {hint.team_hint && (
+        <p className="small" style={{ marginTop: 12 }}>
+          {hint.team_hint} <a href="#team">Назначить прораба</a>
+        </p>
+      )}
+    </section>
+  );
+}
+
+function crewLink(objectId: string, link: string | null): { href: string; label: string } | null {
+  if (!link) return null;
+  if (link.startsWith("estimate:")) return { href: `/estimates/${link.slice(9)}`, label: "Открыть смету" };
+  return nextLink(objectId, link);
+}
+
 function nextLink(objectId: string, link: string | null): { href: string; label: string } | null {
   if (!link) return null;
   if (link.startsWith("stage:")) return { href: `/stages/${link.slice(6)}`, label: "Открыть этап" };
@@ -58,8 +95,39 @@ function nextLink(objectId: string, link: string | null): { href: string; label:
     services: { href: `#services`, label: "К заказу замера" },
     estimates: { href: `#estimates`, label: "К смете" },
     contract: { href: `#contract`, label: "К договору" },
+    team: { href: `#team`, label: "К команде объекта" },
   };
   return map[link] ?? null;
+}
+
+/** Кто и когда подписал договор и чья сейчас очередь. Сначала заказчик, затем подрядчик. */
+function SignStatus({ c, isCustomer }: { c: Contract; isCustomer: boolean }) {
+  if (c.signed_at && c.contractor_signed_at)
+    return (
+      <p className="ok">
+        Подписан обеими сторонами: заказчик — {formatDate(c.signed_at)}, подрядчик — {formatDate(c.contractor_signed_at)}.
+      </p>
+    );
+  if (!c.signed_at)
+    return (
+      <p>
+        {c.can_sign
+          ? "Прочитайте договор и подпишите его кодом из СМС. Затем его подпишет подрядчик, и можно будет резервировать деньги на первый этап."
+          : "Ждёт подписи заказчика. Когда он подпишет, мы пришлём вам СМС — договор нужно будет подписать и вам."}
+      </p>
+    );
+  return (
+    <>
+      <p className="ok">Заказчик подписал {formatDate(c.signed_at)}.</p>
+      <p>
+        {c.can_sign
+          ? "Прочитайте договор и подпишите его кодом из СМС. После вашей подписи заказчик сможет зарезервировать деньги на первый этап."
+          : isCustomer
+            ? "Теперь договор подписывает подрядчик: мы отправили ему СМС. Резерв денег откроется после его подписи."
+            : "Ждёт подписи руководителя подрядчика."}
+      </p>
+    </>
+  );
 }
 
 /** Договор подряда: после утверждённой полной сметы и назначенного подрядчика. */
@@ -127,22 +195,16 @@ export function ContractSection({ obj, onSigned }: { obj: RepairObject; onSigned
         <p className="muted">{c.waiting_for}</p>
       ) : (
         <>
-          {c.signed_at ? (
-            <p className="ok">Подписан {formatDate(c.signed_at)} простой электронной подписью.</p>
-          ) : (
-            <p>
-              {c.can_sign
-                ? "Прочитайте договор и подпишите его кодом из СМС. После подписи можно резервировать деньги на первый этап."
-                : "Ждёт подписи заказчика."}
-            </p>
-          )}
+          <SignStatus c={c} isCustomer={obj.access.is_customer} />
           <dl className="facts">
             <dt>Подрядчик</dt>
             <dd>{c.contractor_name}</dd>
             <dt>Цена по смете</dt>
             <dd>{rub(c.total_kop)}</dd>
             <dt>Оплата</dt>
-            <dd>по этапам через резерв в банке, подрядчику — только после вашей подписи акта</dd>
+            <dd>
+              по этапам через резерв в банке, подрядчику — только после того, как заказчик подпишет акт этапа
+            </dd>
             <dt>Гарантия</dt>
             <dd>2 года на работы</dd>
           </dl>

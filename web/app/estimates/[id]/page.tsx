@@ -224,6 +224,13 @@ function Editor({ est, stages, act }: { est: Estimate; stages: Stage[]; act: (fn
   return (
     <section className="card">
       <h2>Составление сметы</h2>
+      {est.type === "full" && stages.length === 0 && (
+        <p className="boxed">
+          В полной смете каждая позиция относится к этапу. Сначала{" "}
+          <Link href={`/objects/${est.object_id}#stages`}>добавьте этапы с датами</Link> на странице объекта или загрузите Excel ниже:
+          этапы создадутся из колонки «Этап».
+        </p>
+      )}
       <form onSubmit={addItem} className="grid2 boxed">
         <div style={{ gridColumn: "1 / -1" }}>
           <label htmlFor="item-q">Позиция: найдите в справочнике или впишите свою</label>

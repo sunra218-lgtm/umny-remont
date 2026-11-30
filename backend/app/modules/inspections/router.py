@@ -20,6 +20,7 @@ from app.models import (
     ChecklistItem,
     Inspection,
     MediaReport,
+    ObjectAssignment,
     Organization,
     OrgMember,
     RepairObject,
@@ -238,6 +239,17 @@ async def submit_stage(
             db,
             [access.obj.customer_id],
             "stage_acceptance",
+            stage=stage.title,
+            url=notes.url(f"/stages/{stage.id}"),
+        )
+    elif not await db.scalar(
+        select(Inspection.id).where(Inspection.stage_id == stage.id, Inspection.result.is_(None))
+    ):
+        # Выезд ещё не назначен — администратору пора его назначить.
+        notes.notify(
+            db,
+            await notes.platform_staff_ids(db, [OrgRole.platform_admin]),
+            "inspection_needed",
             stage=stage.title,
             url=notes.url(f"/stages/{stage.id}"),
         )
@@ -486,8 +498,8 @@ async def inspection_result(
         result=body.result,
         inspection_id=inspection.id,
     )
+    obj = await db.get(RepairObject, stage.object_id)
     if target == StageStatus.acceptance:
-        obj = await db.get(RepairObject, stage.object_id)
         notes.notify(
             db,
             [obj.customer_id if obj else None],
@@ -495,6 +507,28 @@ async def inspection_result(
             stage=stage.title,
             url=notes.url(f"/stages/{stage.id}"),
         )
+    # Бригаде — что дальше: руководителю акт после «Принято», прорабам исправления после замечаний.
+    crew = await notes.org_member_ids(
+        db, obj.contractor_org_id if obj else None, [OrgRole.contractor_admin]
+    )
+    if target != StageStatus.acceptance:
+        crew += list(
+            (
+                await db.execute(
+                    select(ObjectAssignment.user_id).where(
+                        ObjectAssignment.object_id == stage.object_id,
+                        ObjectAssignment.role == AssignmentRole.foreman,
+                    )
+                )
+            ).scalars()
+        )
+    notes.notify(
+        db,
+        crew,
+        "inspection_passed" if target == StageStatus.acceptance else "inspection_remarks",
+        stage=stage.title,
+        url=notes.url(f"/stages/{stage.id}"),
+    )
     await db.commit()
     return await _load_inspection(db, inspection.id)
 
