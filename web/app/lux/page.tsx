@@ -9,6 +9,7 @@ import { OBJECT_STATUS_LABELS, parseRub, rub } from "@/lib/format";
 
 import { ErrorNote, Loading, Shell } from "../components";
 import {
+  DEAL_STATUS,
   OrderTimeline,
   personLabel,
   type FurnitureOrder,
@@ -21,11 +22,9 @@ type LuxObject = { id: string; address: string; status: string; manager: LuxPers
 
 // Что менеджер делает дальше по каждому статусу.
 const NEXT: Record<string, { status: string; label: string }[]> = {
-  confirmed: [{ status: "paid", label: "Оплата получена" }],
   paid: [{ status: "ordered", label: "Заказано у фабрики" }],
   ordered: [{ status: "shipping", label: "Отгружено, в пути" }],
   shipping: [{ status: "delivered", label: "Доставлено на объект" }],
-  delivered: [{ status: "installed", label: "Собрано и расставлено" }],
 };
 
 /** Рабочее место менеджера «Люкс»: заказы мебели, объекты, каталог. */
@@ -157,6 +156,23 @@ function ManagerOrder({ order, info, onChanged }: { order: FurnitureOrder; info:
       {["paid", "ordered", "shipping", "delivered"].includes(order.status) && (
         <ShipForm order={order} busy={busy} onSubmit={(body) => act(() => api(`/furniture-orders/${order.id}/logistics`, { method: "POST", body }))} />
       )}
+      {order.payment && (
+        <p className="small">
+          Оплата: {DEAL_STATUS[order.payment.status] ?? order.payment.status}, {rub(order.payment.amount_kop)}
+          {order.payment.status === "failed" && (
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => void act(() => api(`/furniture-orders/${order.id}/payout`, { method: "POST" }))}
+            >
+              Повторить перевод (администратор)
+            </button>
+          )}
+        </p>
+      )}
+      {order.status === "confirmed" && <InvoicePaid busy={busy} onSubmit={(note) => act(() => api(`/furniture-orders/${order.id}/status`, { method: "POST", body: { status: "paid", note } }))} />}
+      {order.status === "delivered" && <p className="muted small">Ждём, когда заказчик примет мебель: после этого деньги уйдут из сделки.</p>}
       <p className="row">
         {(NEXT[order.status] ?? []).map((n) => (
           <button
@@ -181,6 +197,31 @@ function ManagerOrder({ order, info, onChanged }: { order: FurnitureOrder; info:
       </p>
       <OrderTimeline order={order} />
     </section>
+  );
+}
+
+/** Заказчик платит по ссылке банка, и заказ сам становится оплаченным. Вручную — только оплата
+ * по счёту мимо сделки (например, крупная сумма от юрлица). */
+function InvoicePaid({ busy, onSubmit }: { busy: boolean; onSubmit: (note: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  if (!open)
+    return (
+      <p className="muted small">
+        Ждём оплату по ссылке банка, заказ отметится сам.{" "}
+        <button type="button" className="link" onClick={() => setOpen(true)}>
+          Оплачено по счёту
+        </button>
+      </p>
+    );
+  return (
+    <div className="boxed">
+      <label htmlFor="inv-note">Номер счёта или платёжки</label>
+      <input id="inv-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+      <button type="button" disabled={busy || !note.trim()} onClick={() => void onSubmit(`Оплачено по счёту: ${note.trim()}`)}>
+        Отметить оплату
+      </button>
+    </div>
   );
 }
 

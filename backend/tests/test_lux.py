@@ -154,10 +154,21 @@ async def test_lux_flow(client: AsyncClient, admin: dict[str, str], engine) -> N
     # Заказчик подтверждает, дальше ведёт менеджер.
     order = (await post(client, st, w.customer, {"status": "confirmed"})).json()
     assert order["status"] == "confirmed"
+    # Подтверждение = счёт в безопасной сделке на всю сумму предложения.
+    deal = order["payment"]
+    assert deal["status"] == "pending_funding" and deal["amount_kop"] == order["total_kop"]
+    assert deal["pay_url"]
     assert (await post(client, st, w.customer, {"status": "paid"})).status_code == 403
-    for s in ("paid", "ordered"):
-        order = (await post(client, st, manager, {"status": s})).json()
-        assert order["status"] == s
+    # Вручную «оплачен» — только по счёту мимо сделки, с номером платёжки.
+    assert (await post(client, st, manager, {"status": "paid"})).status_code == 422
+    again = (await post(client, f"/api/v1/furniture-orders/{oid}/pay", w.customer)).json()
+    assert again["payment"]["id"] == deal["id"]
+    await post(client, f"/api/v1/fake-bank/payments/{deal['id']}/pay", w.customer, {})
+    order = (await client.get(f"{obj}/furniture-orders", headers=w.customer)).json()[0]
+    assert order["status"] == "paid" and order["payment"]["status"] == "held"
+    assert "furniture_paid" in await _templates(engine)
+    order = (await post(client, st, manager, {"status": "ordered"})).json()
+    assert order["status"] == "ordered" and order["payment"]["status"] == "held"
     lg = f"/api/v1/furniture-orders/{oid}/logistics"
     order = (
         await post(
@@ -173,11 +184,19 @@ async def test_lux_flow(client: AsyncClient, admin: dict[str, str], engine) -> N
     ).json()
     assert order["tracking"] == "EU123"
     assert (await post(client, lg, w.customer, {"text": "Где?"})).status_code == 403
-    for s in ("shipping", "delivered", "installed"):
+    for s in ("shipping", "delivered"):
         order = (await post(client, st, manager, {"status": s})).json()
-    assert order["status"] == "installed"
+    # Принимает мебель заказчик, после этого деньги уходят из сделки.
+    assert (await post(client, st, manager, {"status": "installed"})).status_code == 403
+    order = (await post(client, st, w.customer, {"status": "installed"})).json()
+    assert order["status"] == "installed" and order["payment"]["status"] == "released"
     texts = [e["text"] for e in order["events"]]
-    assert "Отгружено с фабрики в Милане" in texts and texts[-1].startswith("Собран")
+    assert "Отгружено с фабрики в Милане" in texts and "Собран и принят" in texts
+    assert texts[-1].startswith("Деньги из безопасной сделки")
+    pay = (await client.get(f"/api/v1/payments/{deal['id']}", headers=w.customer)).json()
+    assert pay["recipients"] == [
+        {"role": "platform", "inn": get_settings().platform_inn, "amount_kop": deal["amount_kop"]}
+    ]
     assert (await client.get(f"{obj}/furniture-orders", headers=w.foreman)).status_code == 200
     assert (await client.get(f"{obj}/furniture-orders", headers=w.stranger)).status_code == 404
 

@@ -22,6 +22,7 @@ from app.models.enums import (
     ObjectStatus,
     OrgRole,
     PaymentStatus,
+    PaymentType,
     StageStatus,
 )
 from app.modules.notifications import service as notes
@@ -94,6 +95,8 @@ async def apply_event(
                 amount=notes.rub(payment.amount_kop),
                 url=notes.url("/procurement"),
             )
+        if payment.furniture_order_id or payment.designer_contract_id:
+            await _deal_paid(db, payment, actor)
     elif event.status == "failed" and payment.status in (
         PaymentStatus.pending_funding,
         PaymentStatus.release_requested,
@@ -135,6 +138,14 @@ async def apply_event(
                 stage=stage.title,
                 address=obj.address_text,
             )
+        if payment.furniture_order_id:
+            from app.modules.lux.service import on_payout as furniture_payout
+
+            await furniture_payout(db, payment)
+        elif payment.designer_contract_id:
+            from app.modules.soul.router import on_payout as designer_payout
+
+            await designer_payout(db, payment)
     elif event.status == "frozen" and payment.status == PaymentStatus.held:
         _set(db, "payment", payment, PaymentStatus.frozen, "payment.frozen", actor)
     elif event.status == "unfrozen" and payment.status == PaymentStatus.frozen:
@@ -146,6 +157,104 @@ async def apply_event(
         _set(db, "payment", payment, PaymentStatus.refunded, "payment.refunded", actor)
     payment.bank_payload = payload
     return payment
+
+
+async def _deal_paid(db: AsyncSession, payment: Payment, actor: uuid.UUID | None) -> None:
+    """Деньги за мебель или работу дизайнера легли в банк. Если заказ за это время отменили или
+    оплатили по счёту, резерв сразу возвращается заказчику — двойной оплаты не будет."""
+    if payment.furniture_order_id:
+        from app.modules.lux.service import on_paid as furniture_paid
+
+        taken = await furniture_paid(db, payment)
+    else:
+        from app.modules.soul.router import on_paid as designer_paid
+
+        taken = await designer_paid(db, payment)
+    if not taken:
+        await run(db, await get_bank().refund(payment, payment.amount_kop), actor)
+
+
+async def open_hold(
+    db: AsyncSession,
+    *,
+    object_id: uuid.UUID,
+    amount_kop: int,
+    purpose: str,
+    breakdown: dict[str, int],
+    idempotency_key: str | None,
+    actor: uuid.UUID,
+    ip: str | None = None,
+    **link: uuid.UUID,
+) -> Payment:
+    """Счёт на резерв в безопасной сделке: заказчик оплачивает по ссылке, деньги лежат в банке
+    до приёмки. ``link`` — к чему относится платёж (furniture_order_id, designer_contract_id)."""
+    payment = Payment(
+        object_id=object_id,
+        type=PaymentType.hold,
+        idempotency_key=idempotency_key or str(uuid.uuid4()),
+        amount_kop=amount_kop,
+        split={"breakdown": breakdown},
+        status=PaymentStatus.created,
+        **link,
+    )
+    db.add(payment)
+    await db.flush()
+    result = await get_bank().create_hold(payment.id, amount_kop, purpose)
+    payment.bank_op_id = result.bank_op_id
+    payment.split = {
+        **payment.split,
+        "hold": {"pay_url": result.pay_url, "expires_at": result.expires_at.isoformat()},
+    }
+    ensure_transition("payment", payment.status, PaymentStatus.pending_funding)
+    payment.status = PaymentStatus.pending_funding
+    audit(
+        db,
+        entity_type="payment",
+        entity_id=payment.id,
+        action="payment.hold_created",
+        actor_id=actor,
+        ip=ip,
+        new={"amount_kop": amount_kop, **{k: str(v) for k, v in link.items()}},
+    )
+    return payment
+
+
+async def deal_payment(
+    db: AsyncSession, *, lock: bool = False, **link: uuid.UUID
+) -> Payment | None:
+    """Последний живой платёж заказа мебели или договора с дизайнером. Неудачная выплата
+    тоже живая: деньги в банке, выплату можно повторить."""
+    ((column, value),) = link.items()
+    stmt = (
+        select(Payment)
+        .where(getattr(Payment, column) == value, Payment.status != PaymentStatus.refunded)
+        .order_by(Payment.created_at.desc())
+        .limit(1)
+    )
+    if lock:
+        stmt = stmt.with_for_update()
+    p = (await db.execute(stmt)).scalar_one_or_none()
+    if p is not None and p.status == PaymentStatus.failed and "recipients" not in p.split:
+        return None  # резерв не оплачен — нужен новый счёт
+    return p
+
+
+async def pay_out(
+    db: AsyncSession, payment: Payment, recipients: list[Recipient], actor: uuid.UUID | None
+) -> None:
+    """Выплата из резерва получателям; сумма выплат всегда равна резерву."""
+    if payment.status == PaymentStatus.frozen:
+        await run(db, await get_bank().unfreeze(payment), actor)
+    if payment.status not in (PaymentStatus.held, PaymentStatus.failed):
+        raise Problem(409, "not-paid", "Нет оплаченного резерва")
+    if sum(r.amount_kop for r in recipients) != payment.amount_kop:
+        raise Problem(409, "split-mismatch", "Сумма выплат не совпадает с резервом")
+    payment.split = {**payment.split, "recipients": [r.public() for r in recipients]}
+    _set(
+        db, "payment", payment, PaymentStatus.release_requested, "payment.release_requested", actor
+    )
+    await db.flush()
+    await run(db, await get_bank().release(payment, recipients), actor)
 
 
 async def active_hold(

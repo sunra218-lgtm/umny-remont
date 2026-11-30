@@ -37,6 +37,9 @@ class DesignerProfile(UUIDPk, Timestamps, Base):
         Boolean, nullable=False, default=True, server_default="true"
     )
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Реквизиты для выплаты через безопасную сделку: ИНН и код получателя в банке.
+    inn: Mapped[str | None] = mapped_column(String(12))
+    bank_partner_id: Mapped[str | None] = mapped_column(String(64))
 
 
 class DesignerPhoto(UUIDPk, Base):
@@ -56,7 +59,8 @@ class DesignerPhoto(UUIDPk, Base):
 class DesignerContract(UUIDPk, Timestamps, Base):
     """Работа дизайнера над проектом объекта.
 
-    invited → offered (дизайнер назвал цену и срок) → working (заказчик согласился)
+    invited → offered (дизайнер назвал цену и срок) → funding (заказчик согласился, оплачивает
+    резерв) → working (деньги в банке)
     → submitted (дизайнер сдал) → approved (заказчик принял, дизайн финальный);
     submitted → working (заказчик попросил доработать); declined / cancelled — конец.
     """

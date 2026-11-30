@@ -55,11 +55,11 @@ from app.models import (
     RepairObject,
     User,
 )
-from app.models.enums import AssignmentRole, ObjectStatus, OrgRole, OrgType
+from app.models.enums import ObjectStatus, OrgRole, OrgType
 from app.modules.field.antifraud import NotAnImage, inspect_image
 from app.modules.market.service import can_choose_contractor, contractor_assigned
 from app.modules.notifications import service as notes
-from app.modules.objects.router import ensure_assignment
+from app.modules.soul.router import start_funding
 
 router = APIRouter(tags=["market"])
 
@@ -69,7 +69,7 @@ Category = Literal["repair", "works", "design", "architecture", "engineering"]
 STYLE_TITLES = {st["key"]: st["title"] for st in STYLES}
 # Заказ можно разместить, пока объект не завершён и не отменён.
 CLOSED_OBJECT = (ObjectStatus.completed, ObjectStatus.cancelled)
-DESIGNER_ACTIVE = ("invited", "offered", "working", "submitted")
+DESIGNER_ACTIVE = ("invited", "offered", "funding", "working", "submitted")
 BIDDER_ROLES = {OrgRole.contractor_admin, OrgRole.estimator}
 MAX_PORTFOLIO = 30
 
@@ -1492,12 +1492,13 @@ async def accept(bid_id: uuid.UUID, current: Auth, request: Request, db: DbSessi
         )
         if prof is None or prof.verified_at is None:
             raise Problem(409, "designer-not-verified", "Дизайнер ещё не прошёл проверку")
-        # Дальше — обычная работа дизайнера по «Ремонту с душой»: концепция, сдача, утверждение.
+        # Дальше — обычная работа дизайнера по «Ремонту с душой»: заказчик оплачивает резерв в
+        # безопасной сделке, дизайнер начинает, деньги уходят ему после утверждения проекта.
         contract = DesignerContract(
             id=uuid7(),
             object_id=obj.id,
             designer_id=b.designer_id,
-            status="working",
+            status="funding",
             message=b.message,
             fee_kop=b.price_kop,
             days=b.days,
@@ -1505,9 +1506,9 @@ async def accept(bid_id: uuid.UUID, current: Auth, request: Request, db: DbSessi
         )
         db.add(contract)
         obj.soul = True
-        await ensure_assignment(db, obj.id, b.designer_id, AssignmentRole.designer)
-        notes.notify(
-            db, [b.designer_id], "designer_started", url=notes.url(f"/objects/{obj.id}/design")
+        await db.flush()
+        await start_funding(
+            db, contract, obj, current.id, request.headers.get("idempotency-key"), ip
         )
         winners = [b.designer_id]
     else:

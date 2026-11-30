@@ -87,6 +87,13 @@ class Payment(UUIDPk, Timestamps, Base):
     purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("purchase_orders.id"), index=True
     )
+    # Оплата заказа мебели «Люкс» или работы дизайнера («Ремонт с душой»).
+    furniture_order_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("furniture_orders.id"), index=True
+    )
+    designer_contract_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("designer_contracts.id"), index=True
+    )
     bank_op_id: Mapped[str | None] = mapped_column(String(100), unique=True)
     idempotency_key: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     type: Mapped[PaymentType] = mapped_column(pg_enum(PaymentType, "payment_type"), nullable=False)

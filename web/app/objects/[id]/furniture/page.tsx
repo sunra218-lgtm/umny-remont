@@ -18,6 +18,7 @@ import {
   REGION_LABELS,
   supplierPrice,
   type FurnitureItem,
+  DEAL_STATUS,
   type FurnitureOrder,
   type LogisticsEstimate,
   type LuxInfo,
@@ -428,6 +429,22 @@ function OrderCard({ order, info, onChanged }: { order: FurnitureOrder; info: Lu
       setBusy(false);
     }
   }
+  async function pay() {
+    if (order.payment?.pay_url) {
+      window.location.href = order.payment.pay_url;
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const o = await api<FurnitureOrder>(`/furniture-orders/${order.id}/pay`, { method: "POST" });
+      if (o.payment?.pay_url) window.location.href = o.payment.pay_url;
+      else await onChanged();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
   const canDecide = !order.can_manage && (order.status === "quoted" || order.status === "requested");
   return (
     <section className="card">
@@ -486,8 +503,28 @@ function OrderCard({ order, info, onChanged }: { order: FurnitureOrder; info: Lu
           </button>
         </p>
       )}
+      {order.payment && order.payment.status !== "pending_funding" && <p className="small">Оплата: {DEAL_STATUS[order.payment.status] ?? order.payment.status}</p>}
       {order.status === "confirmed" && !order.can_manage && (
-        <p className="muted small">Менеджер пришлёт счёт на оплату. После оплаты заказ уходит на фабрику.</p>
+        <div className="boxed">
+          <p className="small">
+            Деньги уходят в безопасную сделку банка и лежат там, пока вы не примете мебель на объекте. Если заказ
+            отменится, банк вернёт их вам.
+          </p>
+          <button type="button" className="primary" disabled={busy} onClick={() => void pay()}>
+            Оплатить {rub(order.total_kop ?? 0)}
+          </button>
+        </div>
+      )}
+      {order.status === "delivered" && !order.can_manage && (
+        <div className="boxed">
+          <p className="small">
+            Проверьте мебель: всё ли привезли, нет ли повреждений, собрано ли как надо. После приёмки деньги из безопасной
+            сделки уйдут платформе.
+          </p>
+          <button type="button" className="primary" disabled={busy} onClick={() => void move("installed")}>
+            Принять мебель
+          </button>
+        </div>
       )}
     </section>
   );

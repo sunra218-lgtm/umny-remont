@@ -102,7 +102,19 @@ async def test_soul_flow(  # type: ignore[no-untyped-def]
         await post(client, f"/api/v1/designer-contracts/{cid}/accept", designer)
     ).status_code == 404
     soul = (await post(client, f"/api/v1/designer-contracts/{cid}/accept", w.customer)).json()
+    # Согласие = резерв в безопасной сделке; дизайнер начинает, когда деньги в банке.
+    assert soul["contract"]["status"] == "funding"
+    deal = soul["contract"]["payment"]
+    assert deal["status"] == "pending_funding" and deal["amount_kop"] == 13_500_000
+    assert deal["pay_url"]
+    assert (await client.get(f"{obj}/design", headers=designer)).status_code == 404
+    # Повторный запрос ссылки не создаёт второй счёт.
+    again = (await post(client, f"/api/v1/designer-contracts/{cid}/pay", w.customer)).json()
+    assert again["contract"]["payment"]["id"] == deal["id"]
+    await post(client, f"/api/v1/fake-bank/payments/{deal['id']}/pay", w.customer, {})
+    soul = (await client.get(f"{obj}/soul", headers=w.customer)).json()
     assert soul["contract"]["status"] == "working"
+    assert soul["contract"]["payment"]["status"] == "held"
     assert soul["contract"]["designer"]["phone"] == DESIGNER
 
     # Дизайнер работает: правит отделку, пишет концепцию, наполняет комнаты.
@@ -144,6 +156,9 @@ async def test_soul_flow(  # type: ignore[no-untyped-def]
     rv = f"/api/v1/designer-contracts/{cid}/review"
     soul = (await post(client, rv, w.customer, {"approve": True})).json()
     assert soul["contract"]["status"] == "approved" and soul["finalized_at"]
+    # Проект утверждён — деньги ушли дизайнеру.
+    assert soul["contract"]["payment"]["status"] == "released"
+    assert "designer_paid_out" in await _templates(engine)
     r = await _put(client, f"{obj}/design/rooms/r1/floor", w.customer, {"material_id": None})
     assert r.status_code == 409 and r.json()["type"] == "/problems/design-final"
     assert (await _put(client, f"{obj}/design", designer, {"style": "loft"})).status_code == 409
@@ -257,3 +272,93 @@ async def test_curator(client: AsyncClient, admin: dict[str, str], engine) -> No
     cur = (await _put(client, f"{obj}/curator", w.customer, {"kind": "ai"})).json()
     assert cur["kind"] == "ai" and cur["curator"] is None
     assert (await client.get(f"{obj}/curator", headers=w.inspector)).status_code == 404
+
+
+async def _invite(client: AsyncClient, w, uid: str) -> None:  # type: ignore[no-untyped-def]
+    from tests.test_design import _seed as seed_design
+
+    obj = f"/api/v1/objects/{w.object_id}"
+    await seed_design()
+    await _put(client, f"{obj}/soul", w.customer, {"soul": True})
+    await _put(client, f"{obj}/design", w.customer, {"style": "scandi"})
+    r = await post(client, f"{obj}/designer", w.customer, {"designer_id": uid})
+    assert r.status_code == 201, r.text
+
+
+async def test_designer_cancel_after_payment(  # type: ignore[no-untyped-def]
+    client: AsyncClient, admin: dict[str, str], engine
+) -> None:
+    """Отмена после оплаты: деньги заморожены, кому их отдать, решает администратор."""
+    w = await build_world(client, admin, contractor=False)
+    phone = "+79160000032"
+    designer = await login(client, phone)
+    profile = {"display_name": "Анна Дизайн", "styles": ["scandi"], "inn": "123"}
+    assert (await _put(client, "/api/v1/designers/me", designer, profile)).status_code == 422
+    me = (
+        await _put(client, "/api/v1/designers/me", designer, {**profile, "inn": "770101234567"})
+    ).json()
+    assert me["inn"] == "770101234567" and me["bank_ready"] is False
+    uid = me["user_id"]
+    v = (
+        await _put(
+            client,
+            f"/api/v1/designers/{uid}/verify",
+            admin,
+            {"verified": True, "bank_partner_id": "P-77"},
+        )
+    ).json()
+    assert v["bank_ready"] is True
+    public = (await client.get(f"/api/v1/designers/{uid}", headers=w.customer)).json()
+    assert public["inn"] is None and public["bank_ready"] is None
+    await _invite(client, w, uid)
+    cid = (await client.get("/api/v1/designers/me/projects", headers=designer)).json()[0]["id"]
+    await post(
+        client,
+        f"/api/v1/designer-contracts/{cid}/offer",
+        designer,
+        {"fee_kop": 5_000_000, "days": 10},
+    )
+    soul = (await post(client, f"/api/v1/designer-contracts/{cid}/accept", w.customer)).json()
+    pid = soul["contract"]["payment"]["id"]
+    settle = f"/api/v1/designer-contracts/{cid}/settle"
+    body = {"to": "designer", "reason": "Сделал половину"}
+    assert (await post(client, settle, admin, body)).status_code == 409  # ещё не оплачено
+    await post(client, f"/api/v1/fake-bank/payments/{pid}/pay", w.customer, {})
+    assert (await post(client, settle, admin, body)).status_code == 409  # проект в работе
+    await post(client, f"/api/v1/designer-contracts/{cid}/cancel", w.customer)
+    pay = (await client.get(f"/api/v1/payments/{pid}", headers=w.customer)).json()
+    assert pay["status"] == "frozen"
+    assert {"designer_cancelled", "designer_settle"} <= await _templates(engine)
+    assert (await post(client, settle, w.customer, body)).status_code == 403
+    r = await post(client, settle, admin, body)
+    assert r.status_code == 200, r.text
+    pay = (await client.get(f"/api/v1/payments/{pid}", headers=w.customer)).json()
+    assert pay["status"] == "released"
+    assert pay["recipients"] == [
+        {"role": "designer", "inn": "770101234567", "amount_kop": 5_000_000}
+    ]
+
+
+async def test_designer_paid_after_cancel_is_refunded(  # type: ignore[no-untyped-def]
+    client: AsyncClient, admin: dict[str, str]
+) -> None:
+    """Заказчик отменил до оплаты, а потом всё же оплатил старую ссылку — деньги вернутся."""
+    w = await build_world(client, admin, contractor=False)
+    obj = f"/api/v1/objects/{w.object_id}"
+    designer = await login(client, "+79160000033")
+    uid = (
+        await _put(client, "/api/v1/designers/me", designer, {"display_name": "Олег", "styles": []})
+    ).json()["user_id"]
+    await _put(client, f"/api/v1/designers/{uid}/verify", admin, {"verified": True})
+    await _invite(client, w, uid)
+    cid = (await client.get("/api/v1/designers/me/projects", headers=designer)).json()[0]["id"]
+    await post(
+        client, f"/api/v1/designer-contracts/{cid}/offer", designer, {"fee_kop": 900_000, "days": 5}
+    )
+    soul = (await post(client, f"/api/v1/designer-contracts/{cid}/accept", w.customer)).json()
+    pid = soul["contract"]["payment"]["id"]
+    await post(client, f"/api/v1/designer-contracts/{cid}/cancel", w.customer)
+    await post(client, f"/api/v1/fake-bank/payments/{pid}/pay", w.customer, {})
+    pay = (await client.get(f"/api/v1/payments/{pid}", headers=w.customer)).json()
+    assert pay["status"] == "refunded"
+    assert (await client.get(f"{obj}/design", headers=designer)).status_code == 404

@@ -7,6 +7,7 @@ import { formatDate, formatPhone, parseRub, rub } from "@/lib/format";
 import type { RepairObject } from "@/lib/types";
 
 import { ErrorNote } from "./components";
+import { DEAL_STATUS, type Deal } from "./lux";
 
 export type Designer = {
   user_id: string;
@@ -23,6 +24,8 @@ export type Designer = {
   photos: { id: string; url: string; caption: string | null }[];
   phone: string | null;
   can_edit: boolean;
+  inn?: string | null;
+  bank_ready?: boolean | null;
 };
 
 export type Contract = {
@@ -43,12 +46,14 @@ export type Contract = {
   submitted_at: string | null;
   approved_at: string | null;
   created_at: string;
+  payment: Deal | null;
 };
 
 export type Soul = {
   soul: boolean;
   can_change: boolean;
   is_designer: boolean;
+  is_admin: boolean;
   finalized_at: string | null;
   contract: Contract | null;
   history: Contract[];
@@ -69,6 +74,7 @@ export type Decor = {
 export const CONTRACT_STATUS: Record<string, string> = {
   invited: "Приглашён, ждём ответа",
   offered: "Назвал цену и срок",
+  funding: "Ждёт оплаты, чтобы начать",
   working: "Работает над проектом",
   submitted: "Сдал проект, ждёт вашего решения",
   approved: "Проект утверждён",
@@ -149,6 +155,24 @@ export function SoulPanel({
     }
   }
 
+  // Ссылку банка открываем сразу после согласия; если прошлая истекла — берём новую.
+  async function pay(contract: Contract) {
+    if (contract.payment?.pay_url) {
+      window.location.href = contract.payment.pay_url;
+      return;
+    }
+    await act(async () => {
+      const s = await api<Soul>(`/designer-contracts/${contract.id}/pay`, { method: "POST" });
+      if (s.contract?.payment?.pay_url) window.location.href = s.contract.payment.pay_url;
+      return s;
+    });
+  }
+  function goPay() {
+    void api<Soul>(`/objects/${objectId}/soul`).then((s) => {
+      if (s.contract?.payment?.pay_url) window.location.href = s.contract.payment.pay_url;
+    });
+  }
+
   if (!soul) return error ? <ErrorNote text={error} /> : null;
   if (!soul.soul && !soul.can_change) return null;
 
@@ -186,6 +210,22 @@ export function SoulPanel({
                 )}
               </p>
               {c.message && <p className="pre small">{c.message}</p>}
+              {c.payment && c.payment.status !== "pending_funding" && <p className="small">Оплата: {DEAL_STATUS[c.payment.status] ?? c.payment.status}</p>}
+              {soul.can_change && c.status === "funding" && (
+                <div>
+                  <p className="small">
+                    Оплата уходит в безопасную сделку банка. Дизайнер получит деньги, только когда вы утвердите проект.
+                  </p>
+                  <p className="row">
+                    <button type="button" className="primary" disabled={busy} onClick={() => void pay(c)}>
+                      Оплатить {rub(c.fee_kop ?? 0)}
+                    </button>
+                    <button type="button" className="link" disabled={busy} onClick={() => void act(() => api(`/designer-contracts/${c.id}/cancel`, { method: "POST" }))}>
+                      Выбрать другого
+                    </button>
+                  </p>
+                </div>
+              )}
               {c.concept && (
                 <>
                   <h3>Концепция</h3>
@@ -195,8 +235,12 @@ export function SoulPanel({
               {c.feedback && c.status === "working" && <p className="muted small">Вы просили: {c.feedback}</p>}
               {soul.can_change && c.status === "offered" && (
                 <p className="row">
-                  <button type="button" disabled={busy} onClick={() => void act(() => api(`/designer-contracts/${c.id}/accept`, { method: "POST" }))}>
-                    Согласен, начинаем
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void act(() => api<Soul>(`/designer-contracts/${c.id}/accept`, { method: "POST" })).then(() => goPay())}
+                  >
+                    Согласен, к оплате
                   </button>
                   <button type="button" className="link" disabled={busy} onClick={() => void act(() => api(`/designer-contracts/${c.id}/cancel`, { method: "POST" }))}>
                     Выбрать другого
@@ -224,13 +268,19 @@ export function SoulPanel({
                   </button>
                 </div>
               )}
-              {soul.can_change && ["invited", "working"].includes(c.status) && (
+              {soul.can_change && c.payment?.status === "held" && ["working", "submitted"].includes(c.status) && (
+                <p className="muted small">
+                  Если отказаться после оплаты, деньги заморозятся, и администратор решит, сколько заплатить дизайнеру за сделанное.
+                </p>
+              )}
+              {soul.can_change && ["invited", "working", "submitted"].includes(c.status) && (
                 <button type="button" className="link" disabled={busy} onClick={() => void act(() => api(`/designer-contracts/${c.id}/cancel`, { method: "POST" }))}>
                   Отказаться от дизайнера
                 </button>
               )}
             </div>
           )}
+          {soul.is_admin && <Settlements contracts={[...(c ? [c] : []), ...soul.history]} busy={busy} act={act} />}
           {soul.is_designer && c && c.status === "working" && <ConceptEditor contract={c} rooms={rooms} onSaved={load} />}
           {choosing && (
             <>
@@ -269,6 +319,48 @@ export function SoulPanel({
         </>
       )}
     </section>
+  );
+}
+
+/** Администратор: деньги отменённого после оплаты проекта или неудачная выплата дизайнеру. */
+function Settlements({ contracts, busy, act }: { contracts: Contract[]; busy: boolean; act: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const [reason, setReason] = useState("");
+  const waiting = contracts.filter(
+    (x) => x.payment && (x.payment.status === "frozen" || x.payment.status === "failed" || (x.payment.status === "held" && x.status === "cancelled")),
+  );
+  if (waiting.length === 0) return null;
+  return (
+    <div className="boxed">
+      <h3>Решение по деньгам</h3>
+      {waiting.map((x) => (
+        <div key={x.id}>
+          <p className="small">
+            {x.designer?.display_name}: {rub(x.payment!.amount_kop)}. {DEAL_STATUS[x.payment!.status]}.
+          </p>
+          <label htmlFor={`st-${x.id}`}>Причина решения</label>
+          <input id={`st-${x.id}`} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <p className="row">
+            <button
+              type="button"
+              disabled={busy || reason.trim().length < 3}
+              onClick={() => void act(() => api(`/designer-contracts/${x.id}/settle`, { method: "POST", body: { to: "designer", reason } }))}
+            >
+              Перевести дизайнеру
+            </button>
+            {x.payment!.status !== "failed" && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || reason.trim().length < 3}
+                onClick={() => void act(() => api(`/designer-contracts/${x.id}/settle`, { method: "POST", body: { to: "customer", reason } }))}
+              >
+                Вернуть заказчику
+              </button>
+            )}
+          </p>
+        </div>
+      ))}
+    </div>
   );
 }
 

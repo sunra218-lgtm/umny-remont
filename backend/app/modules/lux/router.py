@@ -3,7 +3,8 @@
 
 Заказ мебели идёт через менеджера: заказчик собирает подборку (из каталога или «найдите мне»
 по описанию и ссылке) → менеджер фиксирует цену, доставку, таможню и срок → заказчик
-подтверждает → оплата → фабрика → путь → объект → сборка VIP-мастерами.
+подтверждает и оплачивает резерв в безопасной сделке банка → фабрика → путь → объект →
+сборка VIP-мастерами → приёмка заказчиком, после неё деньги уходят из сделки.
 """
 
 import uuid
@@ -30,11 +31,13 @@ from app.models import (
     RepairObject,
     User,
 )
-from app.models.enums import ObjectStatus, OrgRole, OrgType
+from app.models.enums import ObjectStatus, OrgRole, OrgType, PaymentStatus
 from app.modules.lux import integrations as ext
 from app.modules.lux import service
 from app.modules.lux.service import LogisticsEstimate
 from app.modules.notifications import service as notes
+from app.modules.payments import service as payments
+from app.modules.payments.deals import DealOut, deal_out
 
 router = APIRouter(tags=["lux"])
 
@@ -487,6 +490,7 @@ class OrderOut(BaseModel):
     created_at: datetime
     can_edit: bool  # заказчик собирает подборку
     can_manage: bool  # менеджер ведёт заказ
+    payment: DealOut | None = None
 
 
 async def _order_out(
@@ -561,6 +565,7 @@ async def _order_out(
         created_at=o.created_at,
         can_edit=(is_customer or (access is not None and access.is_admin)) and o.status == "draft",
         can_manage=_is_manager(current),
+        payment=await deal_out(db, furniture_order_id=o.id),
     )
 
 
@@ -727,6 +732,17 @@ async def set_status(
             raise Problem(422, "empty-order", "Подборка пуста")
     if body.status == "confirmed" and service.quote_expired(order):
         raise Problem(409, "quote-expired", "Предложение устарело, попросите менеджера обновить")
+    if (
+        body.status == "paid"
+        and order.status == "confirmed"
+        and _is_manager(current)
+        and not (body.note or "").strip()
+    ):
+        # Обычно заказ становится оплаченным сам, когда деньги пришли в банк. Вручную — только
+        # оплата по счёту мимо сделки (крупная сумма от юрлица), с номером платёжки.
+        raise Problem(
+            422, "no-note", "Укажите номер счёта или платёжки", "Оплату по ссылке банк отметит сам."
+        )
     old = order.status
     service.move(
         order,
@@ -751,6 +767,12 @@ async def set_status(
         old={"status": old},
         new={"status": body.status},
     )
+    if body.status == "confirmed":
+        await service.open_payment(
+            db, order, obj, current.id, request.headers.get("idempotency-key"), client_ip(request)
+        )
+    elif body.status in ("ordered", "installed"):
+        await service.maybe_pay_out(db, order, current.id)
     link = notes.url(f"/objects/{obj.id}/furniture")
     if body.status == "requested":
         to = (
@@ -778,6 +800,15 @@ async def set_status(
             "furniture_confirmed",
             number=order.number,
             total=notes.rub(order.total_kop or 0),
+            url=notes.url("/lux"),
+        )
+    elif body.status == "installed" and order.manager_id and order.manager_id != current.id:
+        notes.notify(
+            db,
+            [order.manager_id],
+            "furniture_status",
+            number=order.number,
+            status="заказчик принял мебель",
             url=notes.url("/lux"),
         )
     elif _is_manager(current) and not access.is_customer:
@@ -917,6 +948,46 @@ async def logistics(
         ip=client_ip(request),
         new={"tracking": order.tracking, "eta": body.eta},
     )
+    await db.commit()
+    return await _order_out(db, order, current, access)
+
+
+@router.post(
+    "/furniture-orders/{order_id}/pay", response_model=OrderOut, summary="Новая ссылка на оплату"
+)
+async def pay(order_id: uuid.UUID, current: Auth, request: Request, db: DbSession) -> OrderOut:
+    """Если прошлая ссылка истекла или оплата не прошла — новый счёт; живой счёт не дублируется."""
+    order, access = await _order(db, current, order_id, lock=True)
+    if not _customer_side(access):
+        raise Problem(403, "forbidden", "Оплачивает заказчик")
+    if order.status != "confirmed":
+        raise Problem(409, "bad-transition", "Заказ не ждёт оплаты")
+    if await payments.deal_payment(db, furniture_order_id=order.id) is None:
+        await service.open_payment(
+            db,
+            order,
+            access.obj,
+            current.id,
+            request.headers.get("idempotency-key"),
+            client_ip(request),
+        )
+    await db.commit()
+    return await _order_out(db, order, current, access)
+
+
+@router.post(
+    "/furniture-orders/{order_id}/payout",
+    response_model=OrderOut,
+    summary="Повторить выплату (администратор)",
+)
+async def payout(order_id: uuid.UUID, current: Auth, db: DbSession) -> OrderOut:
+    if not current.is_platform_admin:
+        raise Problem(403, "forbidden", "Повтор выплаты запускает администратор")
+    order, access = await _order(db, current, order_id, lock=True)
+    payment = await payments.deal_payment(db, lock=True, furniture_order_id=order.id)
+    if payment is None or payment.status != PaymentStatus.failed:
+        raise Problem(409, "nothing-to-retry", "Повторять нечего")
+    await service.release(db, order, payment, current.id)
     await db.commit()
     return await _order_out(db, order, current, access)
 
