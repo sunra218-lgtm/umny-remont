@@ -1726,3 +1726,50 @@ label.file-btn:focus-within {
     padding-top: var(--space);
   }
 }
+
+/* Безопасность дома в дизайн-проекте */
+.security-grid {
+  display: grid;
+  gap: var(--space);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  align-items: start;
+  margin: calc(var(--space) * 1.5) 0;
+}
+.security-card {
+  padding: calc(var(--space) * 1.5);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.security-card.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+.security-card p {
+  margin: 6px 0;
+}
+.security-pick {
+  display: flex;
+  gap: var(--space);
+  align-items: flex-start;
+  cursor: pointer;
+}
+.security-pick input {
+  margin-top: 3px;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.security-pick > span {
+  display: flex;
+  flex-direction: column;
+}
+.security-price {
+  color: var(--accent);
+  font-weight: 600;
+}
+.security-items {
+  margin: 6px 0;
+  padding-left: 18px;
+}

@@ -19,6 +19,7 @@ from app.domain.design import (
     ROOM_TYPES,
     ROUGH_MATERIALS,
     ROUGH_WORKS,
+    SECURITY_SYSTEMS,
     SLOTS,
     STARTER_MATERIALS,
     WET,
@@ -222,7 +223,7 @@ def auto_select(
 
 
 class Line(BaseModel):
-    group: str  # finish | rough
+    group: str  # finish | rough | security
     kind: str  # material | work
     room: str | None
     title: str
@@ -255,6 +256,7 @@ class Estimate(BaseModel):
     works_by_brigade: int = 0  # сколько строк работ посчитано по прайсу бригады
     works_total: int = 0
     warnings: list[str] = Field(default_factory=list)
+    security_kop: int = 0  # сколько из итога — системы безопасности
 
 
 def basis_qty(room: Room, basis: str) -> float:
@@ -407,6 +409,7 @@ async def estimate(
                 price_source=source,
             )
         )
+    lines += security_lines(rooms, project.security or [], prices)
     for title, unit, default_rub, basis, k in ROUGH_MATERIALS:
         qty = math.ceil(bases[basis] * k) if unit == "шт" else _r(bases[basis] * k)
         if qty <= 0:
@@ -443,7 +446,95 @@ async def estimate(
         works_by_brigade=sum(1 for x in lines if x.kind == "work" and x.price_source == "brigade"),
         works_total=sum(1 for x in lines if x.kind == "work"),
         warnings=warnings,
+        security_kop=sum(x.total_kop for x in lines if x.group == "security"),
     )
+
+
+# ---------- системы безопасности ----------
+
+
+def security_bases(rooms: list[Room]) -> dict[str, float]:
+    count = lambda *types: float(sum(1 for r in rooms if r.type in types))  # noqa: E731
+    living = count("living", "bedroom", "kids")
+    hall = max(1.0, count("hallway")) if rooms else 0.0
+    return {
+        "flat": 1.0 if rooms else 0.0,
+        "wet": count("bathroom"),
+        "kitchen": count("kitchen"),
+        "rooms": living,
+        "hall": hall,
+        "smoke": living + hall,
+        "leak": 2 * count("bathroom") + count("kitchen"),
+        "motion": living + hall,
+    }
+
+
+def security_lines(rooms: list[Room], keys: list[str], prices: "_Prices") -> list[Line]:
+    """Позиции выбранных систем безопасности. Одинаковые позиции системы складываем."""
+    bases = security_bases(rooms)
+    out: list[Line] = []
+    for system in SECURITY_SYSTEMS:
+        if system["key"] not in keys:
+            continue
+        merged: dict[tuple[str, str], Line] = {}
+        for kind, title, unit, default_rub, basis, k in system["items"]:
+            qty = bases[basis] * k
+            if qty <= 0:
+                continue
+            if kind == "work":
+                price, source = prices.work(title, default_rub)
+            else:
+                price, source = prices.material(title, default_rub)
+            prev = merged.get((kind, title))
+            if prev is not None:
+                qty += prev.qty
+            merged[(kind, title)] = Line(
+                group="security",
+                kind=kind,
+                room=system["title"],
+                title=title,
+                qty=_r(qty),
+                unit=unit,
+                unit_price_kop=price,
+                total_kop=_line(qty, price),
+                price_source=source,
+                billed_qty=_r(qty) if kind == "material" else None,
+            )
+        out += merged.values()
+    return out
+
+
+class SecurityOffer(BaseModel):
+    key: str
+    title: str
+    about: str
+    note: str
+    selected: bool
+    total_kop: int  # сколько система добавит к ремонту этой квартиры
+    items: list[str]  # из чего состоит, коротко: «Датчик движения — 4 шт»
+
+
+async def security_offer(
+    db: AsyncSession, project: DesignProject, org_id: uuid.UUID | None = None
+) -> list[SecurityOffer]:
+    """Все системы безопасности с ценой под комнаты этой квартиры — выбранные и нет."""
+    rooms = [Room(**r) for r in project.rooms]
+    prices = _Prices(await org_prices(db, org_id), await platform_prices(db))
+    out: list[SecurityOffer] = []
+    for system in SECURITY_SYSTEMS:
+        lines = security_lines(rooms, [system["key"]], prices)
+        out.append(
+            SecurityOffer(
+                key=system["key"],
+                title=system["title"],
+                about=system["about"],
+                note=system["note"],
+                selected=system["key"] in (project.security or []),
+                total_kop=sum(x.total_kop for x in lines),
+                items=[f"{x.title} — {x.qty:g} {x.unit}" for x in lines if x.kind == "material"],
+            )
+        )
+    return out
 
 
 # ---------- описание для картинок и роликов ----------

@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import audit
 from app.core.deps import Auth, CurrentUser, DbSession, client_ip
 from app.core.problems import Problem
-from app.domain.design import KIND_WORKS, ROUGH_WORKS
+from app.domain.design import KIND_WORKS, ROUGH_WORKS, SECURITY_SYSTEMS
 from app.models import ContractorProfile, Organization, PriceItem
 from app.models.enums import EstimateItemCategory, OrgRole, OrgType
 
@@ -51,6 +51,12 @@ def design_works() -> list[tuple[str, str, int]]:
         if title not in seen:
             seen.add(title)
             out.append((title, unit, rub))
+    # Монтаж систем безопасности — их заказчик добавляет в ремонт галочкой.
+    for system in SECURITY_SYSTEMS:
+        for kind, title, unit, rub, _basis, _k in system["items"]:
+            if kind == "work" and title not in seen:
+                seen.add(title)
+                out.append((title, unit, rub))
     return out
 
 

@@ -262,6 +262,24 @@ async def context(db: DbSession, p: DesignProject | None, org_id: uuid.UUID | No
                 )
         except Exception as exc:  # noqa: BLE001 — без оценки тоже можно советовать
             log.warning("Оценка для Миры не посчитана: %s", exc)
+        try:
+            offer = await service.security_offer(db, p, org_id)
+            chosen = [f"{o.title} ({_rub(o.total_kop)})" for o in offer if o.selected]
+            # Цены невыбранных систем не даём: каждая лишняя сумма ослабляет проверку
+            # «Мира не выдумывает цены». Клиент видит их в шаге «Безопасность дома».
+            more = [o.title.lower() for o in offer if not o.selected]
+            lines.append(
+                "Системы безопасности в ремонте: "
+                + ("; ".join(chosen) if chosen else "пока не добавлены")
+                + ". Добавляются галочкой в шаге «Безопасность дома»."
+            )
+            if more:
+                lines.append(
+                    "Можно добавить: " + ", ".join(more) + " — цена под эту квартиру видна "
+                    "в шаге «Безопасность дома»."
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Безопасность для Миры не посчитана: %s", exc)
         alts = _alternatives(p, rooms, materials, mats)
         if alts:
             lines.append("Другие варианты из каталога (что можно поставить кнопкой «Заменить»):")

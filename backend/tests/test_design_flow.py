@@ -161,7 +161,8 @@ async def test_design_to_estimate_and_cart(  # type: ignore[no-untyped-def]
 
     # Ставит свои цены (на 10 % дороже ориентира), одну работу оставляет без цены.
     works = design_works()
-    rows = [(t, u, rub * 1.1) for t, u, rub in works[:-1]] + [(works[-1][0], works[-1][1], None)]
+    # Без цены — работа, которая точно есть в дизайне (монтаж плинтуса).
+    rows = [(t, u, None if t == "Монтаж плинтуса" else rub * 1.1) for t, u, rub in works]
     r = await _upload(client, f"{url}/import-xlsx", w.customer, "p.xlsx", _price_xlsx(rows))
     assert r.status_code == 403
     r = await _upload(client, f"{url}/import-xlsx", w.estimator, "p.xlsx", _price_xlsx(rows))
@@ -288,3 +289,71 @@ async def test_gone_material_blocks_handoff(  # type: ignore[no-untyped-def]
     assert any("больше не продаётся" in x for x in est["warnings"])
     r = await post(client, f"{base}/handoff", w.customer, {})
     assert r.status_code == 409 and r.json()["type"].endswith("materials-gone")
+
+
+async def test_security_systems_in_design(  # type: ignore[no-untyped-def]
+    client: AsyncClient, admin: dict[str, str], engine
+) -> None:
+    """Системы безопасности: галочкой в дизайн-проект → в оценку, смету и корзину."""
+    async for db in get_session():
+        await service.seed_materials(db)
+    w = await build_world(client, admin, contractor=False)
+    base = f"/api/v1/objects/{w.object_id}/design"
+    r = await client.put(
+        base, json={"style": "scandi", "rooms_count": 2}, headers={**w.customer, **idem()}
+    )
+    p = r.json()
+    assert p["security"] == []
+    offer = {o["key"]: o for o in p["security_offer"]}
+    assert set(offer) == {"leak", "smoke", "alarm", "cctv", "lock", "intercom"}
+    assert all(o["total_kop"] > 0 and not o["selected"] and o["items"] for o in offer.values())
+    plain = (await client.get(f"{base}/estimate", headers=w.customer)).json()
+    assert plain["security_kop"] == 0
+
+    # Неизвестная система — отказ; бригада добавлять не может.
+    r = await client.put(
+        f"{base}/security", json={"systems": ["laser"]}, headers={**w.customer, **idem()}
+    )
+    assert r.status_code == 422
+    r = await client.put(
+        f"{base}/security", json={"systems": ["leak"]}, headers={**w.foreman, **idem()}
+    )
+    assert r.status_code in (403, 404)
+
+    version = p["version"]
+    r = await client.put(
+        f"{base}/security",
+        json={"systems": ["smoke", "leak", "alarm"]},
+        headers={**w.customer, **idem()},
+    )
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["security"] == ["leak", "smoke", "alarm"] and p["version"] == version + 1
+    est = (await client.get(f"{base}/estimate", headers=w.customer)).json()
+    want = sum(o["total_kop"] for k, o in offer.items() if k in ("leak", "smoke", "alarm"))
+    assert est["security_kop"] == want
+    assert est["total_kop"] == plain["total_kop"] + want
+    sec = [x for x in est["lines"] if x["group"] == "security"]
+    # 2 комнаты + кухня + санузел + прихожая: датчики протечки 2×1 + 1, дыма 2 + 1.
+    by_title = {x["title"]: x for x in sec}
+    assert by_title["Датчик протечки проводной"]["qty"] == 3
+    assert by_title["Датчик дыма автономный с Wi-Fi"]["qty"] == 3
+    assert by_title["Установка охранного датчика"]["qty"] == 4  # дверь + 3 датчика движения
+    assert {x["room"] for x in sec} == {
+        "Защита от протечек",
+        "Датчики дыма и температуры",
+        "Охранная сигнализация",
+    }
+
+    # В смету и корзину — вместе с отделкой.
+    res = (await post(client, f"{base}/handoff", w.customer, {})).json()
+    smeta = (await client.get(f"/api/v1/estimates/{res['estimate_id']}", headers=w.customer)).json()
+    assert smeta["total_work_kop"] + smeta["total_material_kop"] == est["total_kop"]
+
+    # Убрали систему — собранное устарело, оценка снова без неё.
+    r = await client.put(
+        f"{base}/security", json={"systems": ["leak"]}, headers={**w.customer, **idem()}
+    )
+    assert r.json()["handoff"]["stale"] is True
+    est2 = (await client.get(f"{base}/estimate", headers=w.customer)).json()
+    assert est2["security_kop"] == offer["leak"]["total_kop"]
