@@ -40,6 +40,7 @@ from app.core.problems import Problem
 from app.core.security import utcnow
 from app.modules.payments.bank import (
     BankEvent,
+    ChargeItem,
     HoldResult,
     Recipient,
     WebhookResult,
@@ -151,6 +152,12 @@ class TBankGateway:
         assert s.tbank_payout_terminal_key and s.tbank_payout_password
         return s.tbank_payout_api_url, s.tbank_payout_terminal_key, s.tbank_payout_password
 
+    def _charge(self) -> tuple[str, str, str]:
+        s = get_settings()
+        if s.tbank_charge_terminal_key and s.tbank_charge_password:
+            return s.tbank_api_url, s.tbank_charge_terminal_key, s.tbank_charge_password
+        return self._acq()
+
     @staticmethod
     def _hook_url() -> str:
         return f"{get_settings().public_base_url.rstrip('/')}/api/v1/webhooks/bank"
@@ -174,6 +181,55 @@ class TBankGateway:
                 SuccessURL=f"{site}/pay/{payment_id}?result=success",
                 FailURL=f"{site}/pay/{payment_id}?result=fail",
                 RedirectDueDate=expires.replace(microsecond=0).isoformat(),
+            )
+        except TBankError as exc:
+            raise Problem(
+                502, "bank-unavailable", "Банк не принял счёт", "Попробуйте ещё раз через минуту."
+            ) from exc
+        return HoldResult(
+            bank_op_id=str(data["PaymentId"]),
+            pay_url=str(data["PaymentURL"]),
+            expires_at=expires,
+        )
+
+    async def create_charge(
+        self, charge_id: uuid.UUID, amount_minor: int, purpose: str, item: ChargeItem
+    ) -> HoldResult:
+        """Обычная одностадийная оплата без сделки: деньги — выручка платформы."""
+        s = get_settings()
+        expires = utcnow() + timedelta(seconds=s.bank_hold_ttl_s)
+        site = s.public_base_url.rstrip("/")
+        receipt = None
+        if s.tbank_receipt_taxation:
+            receipt = {
+                "Taxation": s.tbank_receipt_taxation,
+                "Items": [
+                    {
+                        "Name": item.name[:128],
+                        "Price": amount_minor,
+                        "Quantity": 1,
+                        "Amount": amount_minor,
+                        "Tax": vat_code(item.vat_pct),
+                        "PaymentMethod": "full_payment",
+                        "PaymentObject": "service",
+                    }
+                ],
+            }
+            if item.customer_phone:
+                receipt["Phone"] = item.customer_phone
+        try:
+            data = await self._call(
+                *self._charge(),
+                "Init",
+                Amount=amount_minor,
+                OrderId=order_id(charge_id),
+                Description=purpose[:140],
+                PayType="O",
+                NotificationURL=self._hook_url(),
+                SuccessURL=f"{site}/pay/charge/{charge_id}?result=success",
+                FailURL=f"{site}/pay/charge/{charge_id}?result=fail",
+                RedirectDueDate=expires.replace(microsecond=0).isoformat(),
+                Receipt=receipt,
             )
         except TBankError as exc:
             raise Problem(
@@ -272,6 +328,8 @@ class TBankGateway:
         terminal = data.get("TerminalKey")
         if terminal and terminal == s.tbank_terminal_key:
             password, kind = s.tbank_password, "pay"
+        elif terminal and terminal == s.tbank_charge_terminal_key:
+            password, kind = s.tbank_charge_password, "pay"
         elif terminal and terminal == s.tbank_payout_terminal_key:
             password, kind = s.tbank_payout_password, "payout"
         else:
@@ -318,6 +376,13 @@ class TBankGateway:
                 BankEvent(event_id, pid, "released", bank_op_id=f"payout-{bank_id}")
             )
         return WebhookResult(None)
+
+
+def vat_code(pct: float) -> str:
+    """Ставка НДС для чека Т-Банка."""
+    return {0: "none", 5: "vat5", 7: "vat7", 10: "vat10", 20: "vat20", 22: "vat22"}.get(
+        int(pct), "none"
+    )
 
 
 def notification(params: dict[str, Any], password: str) -> dict[str, Any]:

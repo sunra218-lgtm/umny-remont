@@ -66,8 +66,24 @@ class WebhookResult:
     reply: str = "OK"
 
 
+@dataclass
+class ChargeItem:
+    """Строка чека для оплаты услуги платформы."""
+
+    name: str
+    amount_minor: int
+    vat_pct: float
+    customer_phone: str | None = None
+
+
 class BankGateway(Protocol):
     name: str
+
+    async def create_charge(
+        self, charge_id: uuid.UUID, amount_minor: int, purpose: str, item: ChargeItem
+    ) -> HoldResult:
+        """Обычная оплата услуги платформы (надзор, CRM): деньги сразу платформе."""
+        ...
 
     async def create_hold(self, payment_id: uuid.UUID, amount_kop: int, purpose: str) -> HoldResult:
         """Счёт на резерв: заказчик оплачивает его по ссылке (СБП/карта)."""
@@ -96,6 +112,16 @@ class BankGateway(Protocol):
 
 class FakeBank:
     name = "fake"
+
+    async def create_charge(
+        self, charge_id: uuid.UUID, amount_minor: int, purpose: str, item: ChargeItem
+    ) -> HoldResult:
+        s = get_settings()
+        return HoldResult(
+            bank_op_id=f"fake-charge-{charge_id}",
+            pay_url=f"{s.public_base_url.rstrip('/')}/pay/charge/{charge_id}",
+            expires_at=utcnow() + timedelta(seconds=s.bank_hold_ttl_s),
+        )
 
     async def create_hold(self, payment_id: uuid.UUID, amount_kop: int, purpose: str) -> HoldResult:
         s = get_settings()

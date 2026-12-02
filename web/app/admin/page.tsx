@@ -12,8 +12,9 @@ import { ErrorNote, Loading, Shell } from "../components";
 
 import { AiTab } from "./ai-tab";
 import { BrandTab } from "./brand-tab";
+import { NadzorTab } from "./nadzor-tab";
 
-type Tab = "pilot" | "brand" | "ai" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "nadzor" | "brand" | "ai" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -27,6 +28,7 @@ export default function AdminPage() {
         {(
           [
             ["pilot", "Пилот"],
+            ["nadzor", "Надзор и CRM"],
             ["brand", "Фирменный стиль"],
             ["ai", "Нейросети"],
             ["leads", "Заявки с сайта"],
@@ -44,6 +46,7 @@ export default function AdminPage() {
         ))}
       </div>
       {tab === "pilot" && <PilotTab />}
+      {tab === "nadzor" && <NadzorTab />}
       {tab === "brand" && <BrandTab />}
       {tab === "ai" && <AiTab />}
       {tab === "leads" && (

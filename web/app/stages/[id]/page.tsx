@@ -24,6 +24,7 @@ import {
 import type { Act, Dispute, Inspection, MediaItem, Me, Member, Page, Payment, Stage, StageChecklist, TechCard } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../../components";
+import { DirectPayment } from "../../nadzor";
 import { TechCardView } from "../../techcard";
 
 type StageDetail = {
@@ -36,6 +37,7 @@ type StageDetail = {
   is_admin: boolean;
   is_customer: boolean;
   can_dispute: boolean;
+  work_model?: "turnkey" | "nadzor";
 };
 
 export default function StagePage() {
@@ -87,7 +89,11 @@ export default function StagePage() {
       <ErrorNote text={error} />
       <div className="split">
         <div>
-          <Money detail={detail} onChanged={load} />
+          {detail.work_model === "nadzor" ? (
+            <DirectPayment stage={stage} access={{ is_customer: detail.is_customer, is_crew: detail.can_work, is_admin: detail.is_admin }} onChanged={load} />
+          ) : (
+            <Money detail={detail} onChanged={load} />
+          )}
           <Acts detail={detail} checklist={checklist} onChanged={load} />
           <Actions detail={detail} checklist={checklist} onChanged={load} />
           <Photos detail={detail} onChanged={load} />

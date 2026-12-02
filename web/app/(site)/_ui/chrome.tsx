@@ -11,6 +11,7 @@ import { Icon } from "./icons";
 
 const NAV = [
   { href: "/", label: "Заказчикам" },
+  { href: "/nadzor", label: "Надзор" },
   { href: "/builders", label: "Строителям" },
   { href: "/partners", label: "Партнёрам" },
   { href: "/investors", label: "Инвесторам" },

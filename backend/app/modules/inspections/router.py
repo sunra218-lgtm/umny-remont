@@ -152,6 +152,8 @@ class StageDetail(BaseModel):
     is_admin: bool
     is_customer: bool
     can_dispute: bool = False
+    # turnkey — резерв в банке; nadzor — оплата подрядчику напрямую.
+    work_model: str = "turnkey"
 
 
 @router.get("/stages/{stage_id}", response_model=StageDetail, summary="Карточка этапа")
@@ -167,6 +169,7 @@ async def get_stage(stage_id: uuid.UUID, current: Auth, db: DbSession) -> StageD
         is_admin=access.is_admin,
         is_customer=access.is_customer,
         can_dispute=access.is_customer or OrgRole.contractor_admin in access.contractor_roles,
+        work_model=access.obj.work_model,
     )
 
 

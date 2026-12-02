@@ -192,9 +192,11 @@ async def create_act(stage_id: uuid.UUID, current: Auth, request: Request, db: D
         raise Problem(409, "stage-not-ready", "Этап ещё не сдан на приёмку")
     if await db.scalar(select(Act.id).where(Act.stage_id == stage.id, Act.status.in_(OPEN))):
         raise Problem(409, "act-exists", "По этапу уже есть акт")
-    hold = await payments.active_hold(db, stage.id)
-    if hold is None or hold.status != PaymentStatus.held:
-        raise Problem(409, "no-hold", "Деньги на этап не зарезервированы")
+    # В модели надзора резерва нет: акт фиксирует приёмку, оплата идёт напрямую.
+    if access.obj.work_model != "nadzor":
+        hold = await payments.active_hold(db, stage.id)
+        if hold is None or hold.status != PaymentStatus.held:
+            raise Problem(409, "no-hold", "Деньги на этап не зарезервированы")
     inspection_id = None
     if stage.is_stop_point:
         inspection_id = await db.scalar(
@@ -342,7 +344,17 @@ async def sign_confirm(
             ip=client_ip(request),
             new={"act_id": act.id},
         )
-        await payments.request_release(db, act, current.id)
+        if access.obj.work_model == "nadzor":
+            # Платформа деньги не проводит: даём заказчику сигнал «можно платить».
+            notes.notify(
+                db,
+                [access.obj.customer_id],
+                "nadzor_stage_ok",
+                stage=stage.title,
+                url=notes.url(f"/stages/{stage.id}"),
+            )
+        else:
+            await payments.request_release(db, act, current.id)
     await db.commit()
     return await act_out(db, act, access)
 

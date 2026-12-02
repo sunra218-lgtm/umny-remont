@@ -70,6 +70,7 @@ async def object_out(db: DbSession, obj: RepairObject, flags: dict[str, bool]) -
         contractor_name=org.legal_name if org else None,
         match_mode=obj.match_mode,
         package=obj.package,
+        work_model=obj.work_model,
         created_at=obj.created_at,
         access=flags,
     )

@@ -52,6 +52,7 @@ import { CuratorSection } from "../../soul";
 import { DailyPlans } from "../../daily";
 import { BasketForm, OrderCard } from "../../orders";
 import { ContractSection, CrewStep, NextStep } from "../../contract";
+import { SupervisionSection } from "../../nadzor";
 
 export default function ObjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -98,11 +99,12 @@ export default function ObjectPage() {
       <CrewStep obj={obj} />
       <div className="split">
         <div>
+          {obj.work_model === "nadzor" && <SupervisionSection obj={obj} onChanged={load} />}
           <DesignEntry obj={obj} />
           <ObjectMarket obj={obj} onChanged={load} />
           <ServiceOrders obj={obj} me={me} onObjectChanged={load} />
           <Estimates obj={obj} />
-          <ContractSection obj={obj} onSigned={load} />
+          {obj.work_model !== "nadzor" && <ContractSection obj={obj} onSigned={load} />}
           <Stages obj={obj} />
           <ObjectDays obj={obj} />
           <Materials obj={obj} />
@@ -110,6 +112,7 @@ export default function ObjectPage() {
         </div>
         <div>
           <ObjectInfo obj={obj} onChanged={load} />
+          {obj.work_model !== "nadzor" && <SupervisionSection obj={obj} onChanged={load} />}
           <LuxSection obj={obj} onChanged={load} />
           <CuratorSection obj={obj} />
           <Team obj={obj} me={me} />

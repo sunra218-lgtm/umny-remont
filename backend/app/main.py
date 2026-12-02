@@ -35,6 +35,7 @@ from app.modules.lux.router import router as lux_router
 from app.modules.market.replace import router as replace_router
 from app.modules.market.router import router as market_router
 from app.modules.me.router import router as me_router
+from app.modules.nadzor.router import router as nadzor_router
 from app.modules.objects.crew import router as crew_router
 from app.modules.objects.router import router as objects_router
 from app.modules.orgs.router import router as orgs_router
@@ -110,6 +111,7 @@ def create_app() -> FastAPI:
     api.include_router(procurement_router)
     api.include_router(leads_router)
     api.include_router(site_router)
+    api.include_router(nadzor_router)
 
     @api.get("/health", tags=["system"], summary="Проверка работоспособности")
     async def health() -> dict[str, str]:
