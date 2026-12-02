@@ -96,6 +96,7 @@ function nextLink(objectId: string, link: string | null): { href: string; label:
     estimates: { href: `#estimates`, label: "К смете" },
     contract: { href: `#contract`, label: "К договору" },
     team: { href: `#team`, label: "К команде объекта" },
+    supervision: { href: `#supervision`, label: "К тарифу надзора" },
   };
   return map[link] ?? null;
 }

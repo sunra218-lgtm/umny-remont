@@ -18,6 +18,7 @@ from app.domain.statuses import ensure_transition
 from app.models import Act, Payment, Stage
 from app.models.enums import ObjectStatus, PaymentStatus, PaymentType, StageStatus
 from app.modules.contracts import router as contracts
+from app.modules.nadzor.router import apply_charge_event
 from app.modules.payments import service
 from app.modules.payments.bank import BankEvent, get_bank
 
@@ -83,6 +84,13 @@ async def hold(stage_id: uuid.UUID, current: Auth, request: Request, db: DbSessi
     if not access.is_customer:
         raise Problem(403, "forbidden", "Деньги резервирует заказчик")
     obj = access.obj
+    if obj.work_model == "nadzor":
+        raise Problem(
+            409,
+            "direct-payments",
+            "В модели «Надзор» деньги за работы не резервируются",
+            "Вы платите подрядчику напрямую — после того как эксперт и вы примете этап.",
+        )
     if obj.status not in (ObjectStatus.contracting, ObjectStatus.active):
         raise Problem(409, "object-not-contracted", "Сначала утвердите полную смету")
     if await contracts.contract_required(db, obj):
@@ -205,7 +213,9 @@ async def bank_webhook(request: Request, db: DbSession) -> Response | dict[str, 
     if parsed is None:
         raise Problem(401, "bad-signature", "Подпись уведомления не прошла")
     ok = True
-    if parsed.event is not None:
+    if parsed.event is not None and (await apply_charge_event(db, parsed.event)) is not None:
+        await db.commit()  # оплата услуги платформы (надзор, CRM)
+    elif parsed.event is not None:
         try:
             await service.apply_event(db, parsed.event)
         except Problem as exc:

@@ -64,6 +64,14 @@ class Settings(BaseSettings):
     # Код платформы как получателя выплат (маржа, комиссия).
     tbank_platform_partner_id: str | None = None
     tbank_timeout_s: float = 20.0
+    # Оплата услуг платформы (надзор, подписка CRM) — обычный эквайринг, деньги сразу
+    # платформе. Если банк выдал для этого отдельный терминал — ключи здесь; иначе
+    # используется терминал приёма оплаты.
+    tbank_charge_terminal_key: str | None = None
+    tbank_charge_password: str | None = None
+    # Чек по 54-ФЗ для оплаты услуг платформы через онлайн-кассу Т-Банка: система
+    # налогообложения (osn, usn_income, usn_income_outcome, ...). Пусто — чек не передаём.
+    tbank_receipt_taxation: str | None = None
     # Комиссия платформы с этапа в сотых долях процента (100 = 1 %).
     # Ставку задаёт владелец проекта.
     platform_fee_bp: int = 0

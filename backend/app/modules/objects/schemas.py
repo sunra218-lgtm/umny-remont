@@ -17,6 +17,9 @@ class ObjectCreate(BaseModel):
     geo_lon: Decimal | None = Field(default=None, ge=-180, le=180)
     # Как искать подрядчика: подберёт платформа или заказчик выберет сам из откликов.
     match_mode: Literal["platform", "market"] = "platform"
+    # Модель работы: «Под ключ» с безопасной оплатой этапов или «Надзор + CRM»
+    # (за работы стороны платят друг другу напрямую).
+    work_model: Literal["turnkey", "nadzor"] = "turnkey"
     # Только для администратора: создать объект от имени заказчика.
     customer_phone: str | None = None
 
@@ -58,6 +61,7 @@ class ObjectOut(BaseModel):
     contractor_name: str | None = None
     match_mode: str = "platform"
     package: str = "standard"
+    work_model: str = "turnkey"
     created_at: datetime
     access: dict[str, bool] = Field(default_factory=dict)
 

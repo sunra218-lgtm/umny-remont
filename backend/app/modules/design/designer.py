@@ -594,6 +594,16 @@ async def journey(
                 f"Сейчас идёт этап «{scrub(cur.title)}»{end}. Фотоотчёты появляются на странице "
                 "объекта; когда бригада сдаст этап, я подскажу, что проверить."
             )
+    if getattr(obj, "work_model", "turnkey") == "nadzor":
+        from app.modules.nadzor.hints import customer_hint
+
+        hint = await customer_hint(db, obj, list(stages or []))
+        if hint is not None:
+            nxt, link = hint
+        lines.append(
+            "Модель работы: «Надзор» — заказчик платит подрядчику напрямую, платформа берёт "
+            "плату за надзор и не проводит деньги за работы."
+        )
     return Journey(text="\n".join(lines), next_step=nxt, link=link)
 
 

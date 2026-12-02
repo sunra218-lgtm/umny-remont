@@ -23,6 +23,7 @@ from app.models.enums import (
     ServiceOrderStatus,
     ServiceOrderType,
 )
+from app.modules.nadzor.router import included_visit_left
 from app.modules.notifications import service as notes
 from app.modules.objects.router import ensure_assignment
 from app.modules.objects.schemas import PersonOut
@@ -147,10 +148,14 @@ async def create_service_order(
     if body.preferred_at:
         wish = body.preferred_at.strftime("%d.%m.%Y %H:%M")
         comment = f"Удобное время: {wish}" + (f". {comment}" if comment else "")
+    # Модель надзора: выезды эксперта входят в оплаченный тариф, пока не израсходованы.
+    included = await included_visit_left(db, obj)
+    if included:
+        comment = "Входит в тариф надзора" + (f". {comment}" if comment else "")
     order = ServiceOrder(
         object_id=obj.id,
         type=body.type,
-        price_kop=default_price(body.type),
+        price_kop=0 if included else default_price(body.type),
         customer_comment=comment,
         created_by=current.id,
     )
@@ -271,6 +276,10 @@ async def schedule(
     order.slot_at = body.slot_at
     if body.price_kop is not None and order.paid_at is None:
         order.price_kop = body.price_kop
+    # Выезд в счёт оплаченного надзора (цена 0) оплачен сразу.
+    if order.price_kop == 0 and order.status == ServiceOrderStatus.scheduled:
+        _set_status(order, ServiceOrderStatus.paid)
+        order.paid_at = utcnow()
     await ensure_assignment(db, obj.id, body.inspector_id, AssignmentRole.inspector)
     audit(
         db,

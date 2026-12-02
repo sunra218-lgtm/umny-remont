@@ -98,6 +98,7 @@ export type RepairObject = {
   contractor_name: string | null;
   match_mode?: "platform" | "market";
   package?: "standard" | "lux";
+  work_model?: "turnkey" | "nadzor";
   created_at: string;
   access: {
     is_customer: boolean;

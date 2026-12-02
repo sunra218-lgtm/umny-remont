@@ -60,6 +60,12 @@ class RepairObject(UUIDPk, Timestamps, SoftDelete, Base):
         pg_enum(ObjectStatus, "object_status"), nullable=False, default=ObjectStatus.draft
     )
     bank_deal_id: Mapped[str | None] = mapped_column(String(100))
+    # Модель работы: turnkey — «Под ключ» с безопасной оплатой этапов через банк;
+    # nadzor — «Надзор + CRM»: стороны платят друг другу напрямую, платформа берёт плату
+    # за надзор (SupervisionPlan).
+    work_model: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="turnkey", server_default="turnkey"
+    )
     # Как ищем подрядчика: platform — подбирает платформа, market — заказчик выбирает из откликов.
     match_mode: Mapped[str] = mapped_column(
         String(10), nullable=False, default="platform", server_default="platform"

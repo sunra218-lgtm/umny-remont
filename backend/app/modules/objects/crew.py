@@ -100,7 +100,11 @@ async def _stage_step(db: AsyncSession, access: ObjectAccess, stages: list[Stage
             return CrewStep(
                 text=(
                     f"Этап «{s.title}» сдан. Сформируйте и подпишите акт кодом из СМС — после "
-                    "подписи заказчика банк переведёт оплату на ваш счёт."
+                    + (
+                        "подписи заказчика этап считается принятым, и он оплатит его вам напрямую."
+                        if access.obj.work_model == "nadzor"
+                        else "подписи заказчика банк переведёт оплату на ваш счёт."
+                    )
                     if boss
                     else f"Этап «{s.title}» сдан. Акт подписывает руководитель."
                 ),
@@ -108,8 +112,13 @@ async def _stage_step(db: AsyncSession, access: ObjectAccess, stages: list[Stage
                 act_now=boss,
             )
         return CrewStep(
-            text=f"Акт по этапу «{s.title}» у заказчика на подписи. После его подписи банк "
-            "переведёт оплату. Если заказчик молчит больше 3 рабочих дней, подключится куратор.",
+            text=f"Акт по этапу «{s.title}» у заказчика на подписи. После его подписи "
+            + (
+                "заказчик оплатит этап напрямую. "
+                if access.obj.work_model == "nadzor"
+                else "банк переведёт оплату. "
+            )
+            + "Если заказчик молчит больше 3 рабочих дней, подключится куратор.",
             link=f"stage:{s.id}",
         )
     if (s := first(StageStatus.inspection)) is not None:
@@ -162,7 +171,15 @@ async def crew_step(object_id: uuid.UUID, current: Auth, db: DbSession) -> CrewS
     obj = access.obj
     boss = OrgRole.contractor_admin in access.contractor_roles
     editor = access.can_edit_estimates
-    step = await _object_step(db, access, obj, boss=boss, editor=editor)
+    step = None
+    if obj.work_model == "nadzor":
+        from app.modules.nadzor.hints import crew_hint
+
+        hint = await crew_hint(db, obj, await _stages(db, obj.id), boss=boss)
+        if hint is not None:
+            step = CrewStep(text=hint[0], link=hint[1], act_now=hint[2])
+    if step is None:
+        step = await _object_step(db, access, obj, boss=boss, editor=editor)
     if access.can_manage_team and obj.status in (
         ObjectStatus.estimating,
         ObjectStatus.contracting,

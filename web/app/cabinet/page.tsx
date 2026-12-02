@@ -9,6 +9,7 @@ import type { AppNotification, Device, Me, OrgDevice } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../components";
 import { TeamSection } from "../crew";
+import { CrmSection } from "../nadzor";
 
 export default function CabinetPage() {
   const { me, loading, reload } = useRequireAuth();
@@ -121,6 +122,12 @@ export default function CabinetPage() {
           ))}
         </ul>
       </section>
+
+      {me.memberships
+        .filter((m) => m.role === "contractor_admin" && m.org_type === "contractor")
+        .map((m) => (
+          <CrmSection key={`crm-${m.org_id}`} orgId={m.org_id} orgName={m.org_name} />
+        ))}
 
       {me.memberships
         .filter((m) => m.role === "contractor_admin")

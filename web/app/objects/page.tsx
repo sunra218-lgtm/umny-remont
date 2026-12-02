@@ -10,6 +10,7 @@ import type { Page, RepairObject } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../components";
 import { CrewOnboarding } from "../crew";
+import { WorkModelPicker } from "../nadzor";
 
 export default function ObjectsPage() {
   const { me, loading } = useRequireAuth();
@@ -18,6 +19,7 @@ export default function ObjectsPage() {
   const [address, setAddress] = useState("");
   const [area, setArea] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [workModel, setWorkModel] = useState<"turnkey" | "nadzor">("turnkey");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -44,6 +46,7 @@ export default function ObjectsPage() {
         body: {
           address_text: address,
           area_m2: area ? area.replace(",", ".") : null,
+          work_model: workModel,
           customer_phone: me?.is_platform_admin && customerPhone ? customerPhone : null,
         },
       });
@@ -74,6 +77,7 @@ export default function ObjectsPage() {
               <label htmlFor="area">Площадь, м² (необязательно)</label>
               <input id="area" inputMode="decimal" value={area} onChange={(e) => setArea(e.target.value)} placeholder="54,3" />
             </div>
+            <WorkModelPicker value={workModel} onChange={setWorkModel} />
             {me.is_platform_admin && (
               <div>
                 <label htmlFor="cphone">Телефон заказчика</label>
@@ -128,6 +132,7 @@ export default function ObjectsPage() {
                   {o.area_m2 ? `${o.area_m2.replace(".", ",")} м² · ` : ""}
                   {isStaff && o.customer ? `Заказчик: ${personName(o.customer)} · ` : ""}
                   {o.contractor_name ?? "Подрядчик не назначен"} · добавлен {formatDate(o.created_at)}
+                  {o.work_model === "nadzor" && <span className="badge">Надзор</span>}
                 </div>
               </Link>
             </li>

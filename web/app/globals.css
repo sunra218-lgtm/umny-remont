@@ -1795,3 +1795,32 @@ label.file-btn:focus-within {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+
+/* Модель «Надзор + CRM»: карточки выбора модели, тарифов и планов CRM. */
+.tariffs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: calc(var(--space) * 1.5);
+}
+.card.choice {
+  display: block;
+  margin: 0;
+  font-weight: 400;
+  padding: calc(var(--space) * 2);
+}
+.card.choice.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.card.choice input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.model-pick legend {
+  margin: calc(var(--space) * 2) 0 var(--space);
+}
