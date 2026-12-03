@@ -1848,15 +1848,47 @@ label.file-btn:focus-within {
 }
 
 .factory-choice {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px 4px;
-  margin: 0 0 12px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 calc(var(--space) * 2);
+  min-width: 0;
 }
-
+.factory-choice legend {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: var(--space);
+  padding: 0;
+}
+.factory-choice .tiles {
+  display: grid;
+  gap: var(--space);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
 .factory-choice label {
   display: flex;
-  gap: 8px;
-  align-items: baseline;
-  font-weight: normal;
+  gap: var(--space);
+  align-items: flex-start;
+  margin: 0;
+  padding: calc(var(--space) * 1.5);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.factory-choice label.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.factory-choice input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.factory-choice small {
+  display: block;
+  color: var(--muted);
 }
