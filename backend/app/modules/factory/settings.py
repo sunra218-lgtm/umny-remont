@@ -85,3 +85,25 @@ async def save(
 
 async def admin_url(db: AsyncSession) -> str | None:
     return (await _row(db)).get("url")
+
+
+async def brand(db: AsyncSession, *, small: bool = False) -> dict[str, object] | None:
+    """Логотип и заставка текущего фирменного стиля (админка → «Фирменный стиль») для роликов.
+
+    Картинки лежат на сайте (web/public/brand/<стиль>/video-*.png), завод забирает их сам.
+    small — маленький логотип без заставки (ролики заказчиков по дизайн-проекту).
+    """
+    from app.modules.site.router import _brand
+
+    base = get_settings().public_base_url.rstrip("/")
+    if not base.startswith("https://"):
+        return None
+    key = await _brand(db)
+    root = f"{base}/brand/{key}"
+    return {
+        "key": key,
+        "logo": f"{root}/video-logo.png",
+        "end_v": None if small else f"{root}/video-end-v.png",
+        "end_h": None if small else f"{root}/video-end-h.png",
+        "small": small,
+    }

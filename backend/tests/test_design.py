@@ -281,6 +281,7 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
     assert first["url"].startswith("https://moonra.example/api/v1/files/render/")
     assert first["room_type"] == briefs[0]["rooms"][0]["room_type"]
     assert all("room" not in r for r in briefs[0]["rooms"])
+    assert briefs[0]["brand"]["small"] is True and briefs[0]["brand"]["end_v"] is None
     async for db in get_session():
         assert await jobs.poll_videos(db) == 1
     p = (await client.get(base, headers=w.customer)).json()

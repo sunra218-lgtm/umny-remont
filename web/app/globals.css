@@ -1839,3 +1839,24 @@ label.file-btn:focus-within {
   gap: 16px;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
+
+.factory-ideas {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  margin-bottom: 16px;
+}
+
+.factory-choice {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px 4px;
+  margin: 0 0 12px;
+}
+
+.factory-choice label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-weight: normal;
+}
