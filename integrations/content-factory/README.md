@@ -17,10 +17,11 @@ P3 (кнопки) и W99 (ошибки) не меняются.
 ## Установка (с компьютера владельца, PowerShell)
 
 1. Админка moonra.pro → «Контент-завод» → «Подключить и создать ключ». Скопировать отпечаток.
-2. Скопировать пакет на сервер и установить:
+2. Скопировать пакет с сервера moonra.pro (там всегда свежий код) на сервер завода и установить:
 
 ```
-scp -r content-factory menuxa@188.137.254.56:ai-video-studio/moonra
+scp -r root@136.234.125.143:/opt/umny-remont/integrations/content-factory moonra
+scp -r moonra menuxa@188.137.254.56:ai-video-studio/
 ssh menuxa@188.137.254.56 "bash ~/ai-video-studio/moonra/install.sh ОТПЕЧАТОК"
 ```
 
