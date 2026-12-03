@@ -18,13 +18,17 @@ from app.core.deps import DbSession, PlatformAdmin, client_ip
 from app.core.problems import Problem
 from app.core.security import utcnow
 from app.models import PromoVideo
+from app.modules.ai import llm
+from app.modules.ai import settings as ai_settings
 from app.modules.factory import client
+from app.modules.factory import ideas as idea_ai
 from app.modules.factory import settings as fs
 
 router = APIRouter(tags=["factory"])
 
 Audience = Literal["clients", "builders", "partners", "app"]
 Lang = Literal["ru", "en", "kk", "uz", "vi", "id", "ms", "th", "ar"]
+Orientation = Literal["vertical", "horizontal"]
 
 
 class PromoOut(BaseModel):
@@ -33,6 +37,8 @@ class PromoOut(BaseModel):
     lang: str
     market: str | None
     idea: str | None
+    voice: bool
+    orientation: str
     status: str
     video_url: str | None
     title: str | None
@@ -119,6 +125,8 @@ class PromoIn(BaseModel):
     lang: Lang = "ru"
     market: str | None = Field(default=None, max_length=40)
     idea: str | None = Field(default=None, max_length=1000)
+    voice: bool = True
+    orientation: Orientation = "vertical"
 
 
 @router.post("/admin/factory/videos", response_model=FactoryOut, summary="Заказать рекламный ролик")
@@ -134,6 +142,9 @@ async def order_promo(
         "lang": body.lang,
         "market": body.market,
         "idea": body.idea,
+        "voice": body.voice,
+        "orientation": body.orientation,
+        "brand": await fs.brand(db),
     }
     try:
         job = await client.order(conn, brief)
@@ -144,6 +155,8 @@ async def order_promo(
         lang=body.lang,
         market=body.market,
         idea=body.idea,
+        voice=body.voice,
+        orientation=body.orientation,
         job_id=job,
         status="processing",
         requested_at=utcnow(),
@@ -162,3 +175,43 @@ async def order_promo(
     )
     await db.commit()
     return await _out(db)
+
+
+class IdeasIn(BaseModel):
+    audience: Audience
+    lang: Lang = "ru"
+    market: str | None = Field(default=None, max_length=40)
+    draft: str | None = Field(default=None, max_length=1000)
+    voice: bool = True
+
+
+class IdeasOut(BaseModel):
+    ideas: list[idea_ai.Idea]
+    by: str | None = None
+
+
+@router.post(
+    "/admin/factory/ideas", response_model=IdeasOut, summary="ИИ-помощник: идеи и описание ролика"
+)
+async def suggest_ideas(body: IdeasIn, current: PlatformAdmin, db: DbSession) -> IdeasOut:
+    """Ничего не заказывает и не тратит бюджет завода: только текст для поля «Идея»."""
+    ai = await ai_settings.load(db)
+    try:
+        out, by = await idea_ai.suggest(
+            ai,
+            body.audience,
+            body.lang,
+            body.market,
+            (body.draft or "").strip() or None,
+            voice=body.voice,
+        )
+    except llm.LlmError:
+        raise Problem(
+            503,
+            "llm-off",
+            "Нейросеть не подключена",
+            "Включите языковую модель в админке → «Нейросети».",
+        ) from None
+    except idea_ai.IdeasError as exc:
+        raise Problem(502, "ideas-failed", str(exc)) from None
+    return IdeasOut(ideas=out, by=by)

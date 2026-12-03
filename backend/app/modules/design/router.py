@@ -771,6 +771,7 @@ async def _video_brief(
         "images": images,
         "total_rub": est.total_kop // 100,
         "lang": "ru",
+        "brand": await factory_settings.brand(db, small=True),
     }
 
 

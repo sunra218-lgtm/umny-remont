@@ -8,6 +8,7 @@ from httpx import AsyncClient
 
 from app.core.config import get_settings
 from app.core.db import get_session
+from app.modules.ai import llm
 from app.modules.factory import client as factory
 from app.modules.factory import jobs
 from app.modules.factory import settings as fs
@@ -24,6 +25,7 @@ async def test_connect_and_order_promo(  # type: ignore[no-untyped-def]
     s = get_settings()
     monkeypatch.setattr(s, "content_factory_url", None)
     monkeypatch.setattr(s, "content_factory_key", None)
+    monkeypatch.setattr(s, "public_base_url", "https://moonra.example")
 
     r = await client.get("/api/v1/admin/factory", headers=admin)
     assert r.status_code == 200 and not r.json()["connected"] and r.json()["videos"] == []
@@ -71,13 +73,22 @@ async def test_connect_and_order_promo(  # type: ignore[no-untyped-def]
     monkeypatch.setattr(factory, "status", fake_status)
     r = await client.post(
         "/api/v1/admin/factory/videos",
-        json={"audience": "builders", "lang": "ru", "idea": "Заказы для бригад"},
+        json={
+            "audience": "builders",
+            "lang": "ru",
+            "idea": "Заказы для бригад",
+            "voice": False,
+            "orientation": "horizontal",
+        },
         headers={**admin, **idem()},
     )
     assert r.status_code == 200, r.text
     assert sent[0]["kind"] == "ad" and sent[0]["audience"] == "builders"
+    assert sent[0]["voice"] is False and sent[0]["orientation"] == "horizontal"
+    assert sent[0]["brand"]["logo"].endswith("/brand/faza/video-logo.png")
+    assert sent[0]["brand"]["end_v"].endswith("/brand/faza/video-end-v.png")
     v = r.json()["videos"][0]
-    assert v["status"] == "processing"
+    assert v["status"] == "processing" and v["voice"] is False and v["orientation"] == "horizontal"
     async for db in get_session():
         assert await jobs.poll_promos(db) == 1
         break
@@ -108,3 +119,49 @@ async def test_ping_messages() -> None:
     assert not ok and "ключ" in msg
     ok, msg = await factory.ping(conn, handler(404, {}))
     assert not ok and "moonra" in msg
+
+
+async def test_ideas_helper(  # type: ignore[no-untyped-def]
+    client: AsyncClient, admin: dict[str, str], monkeypatch: pytest.MonkeyPatch
+):
+    asked: list[tuple[str, str]] = []
+
+    async def fake_complete(ai, system, messages, **kw):  # type: ignore[no-untyped-def]
+        asked.append((system, messages[0]["text"]))
+        return llm.Reply(
+            text='Вот идеи: {"ideas": [{"title": "Деньги ждут приёмки", "hook": "Платите за '
+            'сделанное?", "idea": "Показываем резерв и акт."}, {"title": "", "hook": "", '
+            '"idea": ""}]}',
+            by="yandexgpt",
+        )
+
+    monkeypatch.setattr(llm, "complete", fake_complete)
+    r = await client.post(
+        "/api/v1/admin/factory/ideas",
+        json={"audience": "clients", "lang": "en", "draft": "про оплату", "voice": False},
+        headers={**admin, **idem()},
+    )
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["by"] == "yandexgpt" and len(out["ideas"]) == 1
+    assert out["ideas"][0]["title"] == "Деньги ждут приёмки"
+    system, ask = asked[0]
+    assert "английский" in system and "без голоса" in system and "«про оплату»" in ask
+
+    async def broken(ai, system, messages, **kw):  # type: ignore[no-untyped-def]
+        raise llm.LlmError("нет")
+
+    monkeypatch.setattr(llm, "complete", broken)
+    r = await client.post(
+        "/api/v1/admin/factory/ideas", json={"audience": "partners"}, headers={**admin, **idem()}
+    )
+    assert r.status_code == 503
+
+    async def junk(ai, system, messages, **kw):  # type: ignore[no-untyped-def]
+        return llm.Reply(text="не знаю", by="gigachat")
+
+    monkeypatch.setattr(llm, "complete", junk)
+    r = await client.post(
+        "/api/v1/admin/factory/ideas", json={"audience": "app"}, headers={**admin, **idem()}
+    )
+    assert r.status_code == 502

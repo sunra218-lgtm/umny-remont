@@ -12,6 +12,8 @@ type Promo = {
   lang: string;
   market: string | null;
   idea: string | null;
+  voice: boolean;
+  orientation: "vertical" | "horizontal";
   status: "processing" | "done" | "failed";
   video_url: string | null;
   title: string | null;
@@ -48,6 +50,8 @@ const LANGS: [string, string][] = [
   ["ar", "العربية"],
 ];
 
+type Idea = { title: string; hook: string; idea: string };
+
 const STATUS: Record<Promo["status"], string> = {
   processing: "Делается или ждёт приёмки в Telegram",
   done: "Готов",
@@ -65,6 +69,10 @@ export function FactoryTab() {
   const [lang, setLang] = useState("ru");
   const [market, setMarket] = useState("");
   const [idea, setIdea] = useState("");
+  const [voice, setVoice] = useState(true);
+  const [orientation, setOrientation] = useState<Promo["orientation"]>("vertical");
+  const [ideas, setIdeas] = useState<Idea[] | null>(null);
+  const [thinking, setThinking] = useState(false);
 
   function load() {
     api<FactoryOut>("/admin/factory")
@@ -105,17 +113,35 @@ export function FactoryTab() {
       (c) => setNote({ ok: c.ok, text: c.message }),
     );
 
+  // ИИ-помощник: без черновика — новые идеи, с черновиком — улучшает его и даёт варианты.
+  async function suggest() {
+    setThinking(true);
+    setError(null);
+    try {
+      const r = await api<{ ideas: Idea[] }>("/admin/factory/ideas", {
+        method: "POST",
+        body: { audience, lang, market: market.trim() || null, draft: idea.trim() || null, voice },
+      });
+      setIdeas(r.ideas);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setThinking(false);
+    }
+  }
+
   const order = (e: FormEvent) => {
     e.preventDefault();
     void run(
       () =>
         api<FactoryOut>("/admin/factory/videos", {
           method: "POST",
-          body: { audience, lang, market: market.trim() || null, idea: idea.trim() || null },
+          body: { audience, lang, market: market.trim() || null, idea: idea.trim() || null, voice, orientation },
         }),
       (d) => {
         setData(d);
         setIdea("");
+        setIdeas(null);
         setNote({ ok: true, text: "Заказ отправлен. Готовый ролик придёт в Telegram-бот завода на приёмку, после «Принять» он появится здесь." });
       },
     );
@@ -198,9 +224,57 @@ export function FactoryTab() {
           Идея или тема (необязательно)
           <textarea value={idea} onChange={(e) => setIdea(e.target.value)} rows={3} maxLength={1000} placeholder="Например: плохого подрядчика можно заменить, деньги за непринятое остаются у вас" />
         </label>
+        <p className="actions">
+          <button type="button" className="secondary" disabled={thinking || busy} onClick={() => void suggest()}>
+            {thinking ? "Думаю…" : idea.trim() ? "Улучшить описание (ИИ)" : "Предложить идеи (ИИ)"}
+          </button>
+          <span className="muted small">
+            {" "}
+            {idea.trim() ? "Помощник доработает ваш текст и предложит варианты." : "Напишите пару слов или оставьте пустым — помощник предложит темы."}
+          </span>
+        </p>
+        {ideas && (
+          <div className="factory-ideas">
+            {ideas.map((x, i) => (
+              <article key={i} className="card" style={{ margin: 0 }}>
+                <h4 style={{ margin: "0 0 4px" }}>{x.title}</h4>
+                <p className="small" style={{ margin: "0 0 4px" }}>
+                  <b>Первая фраза:</b> {x.hook}
+                </p>
+                <p className="small muted" style={{ margin: "0 0 8px" }}>
+                  {x.idea}
+                </p>
+                <button type="button" className="link" onClick={() => setIdea(`${x.title}. Первая фраза: «${x.hook}». ${x.idea}`.slice(0, 1000))}>
+                  Взять эту идею
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
+        <fieldset className="factory-choice">
+          <legend>Звук</legend>
+          <label>
+            <input type="radio" name="voice" checked={voice} onChange={() => setVoice(true)} /> С озвучкой (голос и субтитры)
+          </label>
+          <label>
+            <input type="radio" name="voice" checked={!voice} onChange={() => setVoice(false)} /> Без озвучки (только субтитры, музыку
+            можно добавить в соцсети при публикации)
+          </label>
+        </fieldset>
+        <fieldset className="factory-choice">
+          <legend>Формат</legend>
+          <label>
+            <input type="radio" name="orientation" checked={orientation === "vertical"} onChange={() => setOrientation("vertical")} />{" "}
+            Вертикальный 9:16 (Reels, Shorts, TikTok, Telegram)
+          </label>
+          <label>
+            <input type="radio" name="orientation" checked={orientation === "horizontal"} onChange={() => setOrientation("horizontal")} />{" "}
+            Горизонтальный 16:9 (YouTube, сайт)
+          </label>
+        </fieldset>
         <p className="muted small">
-          Ролик 20–25 секунд, 9:16, с озвучкой и субтитрами, около $0,4. Завод не пишет «лучшая цена», «скидка» и
-          обещания, которые нельзя подтвердить (закон о рекламе).
+          Ролик 20 секунд плюс заставка с логотипом и moonra.pro, логотип в углу всего ролика (текущий фирменный стиль). Около
+          $0,4. Завод не пишет «лучшая цена», «скидка» и обещания, которые нельзя подтвердить (закон о рекламе).
         </p>
         <button type="submit" className="primary" disabled={busy || !data.connected}>
           Заказать ролик
@@ -217,10 +291,11 @@ export function FactoryTab() {
               <article key={v.id} className="card" style={{ margin: 0 }}>
                 <p className="muted small" style={{ marginTop: 0 }}>
                   {AUDIENCES.find(([k]) => k === v.audience)?.[1]} · {v.lang.toUpperCase()}
-                  {v.market ? ` · ${v.market}` : ""} · {new Date(v.requested_at).toLocaleString("ru-RU")}
+                  {v.market ? ` · ${v.market}` : ""} · {v.orientation === "horizontal" ? "16:9" : "9:16"}
+                  {v.voice ? "" : " · без голоса"} · {new Date(v.requested_at).toLocaleString("ru-RU")}
                 </p>
                 {v.video_url ? (
-                  <video src={v.video_url} controls preload="metadata" style={{ width: "100%", maxWidth: 320, borderRadius: 8 }} />
+                  <video src={v.video_url} controls preload="metadata" style={{ width: "100%", maxWidth: v.orientation === "horizontal" ? 560 : 320, borderRadius: 8 }} />
                 ) : (
                   <p>
                     <span className={v.status === "failed" ? "badge warn" : "badge"}>{STATUS[v.status]}</span>
