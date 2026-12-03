@@ -55,11 +55,17 @@ done
 echo "5/5 Перезапуск n8n"
 dc --profile tunnel up -d --force-recreate n8n
 for i in $(seq 1 30); do
-  if curl -fsS -o /dev/null "http://127.0.0.1:${N8N_HOST_PORT:-15678}/healthz"; then break; fi
+  if curl -fsS -o /dev/null "http://127.0.0.1:${N8N_HOST_PORT:-15678}/healthz" 2>/dev/null; then break; fi
   sleep 2
 done
 
-CODE="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${N8N_HOST_PORT:-15678}/webhook/moonra/jobs?id=ping")"
+# После старта n8n включает адреса процессов не сразу — ждём до двух минут.
+CODE=000
+for i in $(seq 1 24); do
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${N8N_HOST_PORT:-15678}/webhook/moonra/jobs?id=ping" || true)"
+  [ "$CODE" = "401" ] && break
+  sleep 5
+done
 if [ "$CODE" = "401" ]; then
   echo "Готово. Адрес для платформы: https://n8n.$(grep -E '^DOMAIN=' .env | cut -d= -f2)/webhook/moonra"
   echo "Дальше: админка moonra.pro → «Контент-завод» → «Проверить связь»."
