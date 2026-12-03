@@ -27,6 +27,8 @@ import "./globals.css";
 import "./brands.css";
 
 export const metadata: Metadata = {
+  // Основной адрес сайта: от него строятся canonical, hreflang и картинки соцсетей.
+  metadataBase: new URL(process.env.SITE_URL ?? "https://moonra.pro"),
   title: "Умный ремонт",
   description: "Ремонт квартиры под контролем: смета, фотоотчёты, оплата по этапам",
   icons: { icon: { url: `/brand/${DEFAULT_BRAND}/app-icon.svg`, type: "image/svg+xml" } },
