@@ -13,7 +13,8 @@ from app.core.storage import get_storage
 from app.models import DesignProject, DesignRender
 from app.modules.ai import images
 from app.modules.ai import settings as ai_settings
-from app.modules.design import integrations as ext
+from app.modules.factory import client as factory
+from app.modules.factory import settings as factory_settings
 
 log = logging.getLogger(__name__)
 
@@ -88,7 +89,8 @@ async def _save(r: DesignRender, image: bytes) -> None:
 
 
 async def poll_videos(db: AsyncSession) -> int:
-    if not ext.video_enabled():
+    conn = await factory_settings.load(db)
+    if conn is None:
         return 0
     ready = 0
     rows = (
@@ -102,11 +104,11 @@ async def poll_videos(db: AsyncSession) -> int:
             if p.video_requested_at and now - p.video_requested_at > VIDEO_TIMEOUT:
                 p.video_status = "failed"
             elif p.video_job_id:
-                status, url = await ext.video_status(p.video_job_id)
-                if status == "done" and url:
-                    p.video_status, p.video_url = "done", url
+                st = await factory.status(conn, p.video_job_id)
+                if st.status == "done" and st.video_url:
+                    p.video_status, p.video_url = "done", st.video_url
                     ready += 1
-                elif status == "failed":
+                elif st.status == "failed":
                     p.video_status = "failed"
         except Exception as exc:  # noqa: BLE001
             log.warning("Ролик проекта %s: %s", p.id, exc)

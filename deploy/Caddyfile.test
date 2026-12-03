@@ -19,10 +19,12 @@
 	# Публичный сайт открыт всем без пароля: страницы для заказчиков, бригад, партнёров
 	# и инвесторов, страница о персональных данных, файлы сайта (скрипты, стили, шрифты,
 	# логотипы, иконка, manifest) и два адреса API — заявка с сайта и выбранный фирменный стиль.
+	# Картинки комнат по подписанным ссылкам тоже открыты: их забирает контент-завод, чтобы
+	# сделать ролик. Ссылка подписана сервером и живёт ограниченное время.
 	# Кабинеты, вход, админка и остальной API — за замком, как раньше.
 	@locked {
 		not header_regexp Cookie (^|;\s*)stand_gate={$STAND_GATE_TOKEN}(;|$)
-		not path / /builders /builders/ /partners /partners/ /investors /investors/ /legal/* /_next/static/* /brand/* /icon.svg /manifest.webmanifest /favicon.ico /robots.txt /api/v1/leads /api/v1/site/settings
+		not path / /builders /builders/ /partners /partners/ /investors /investors/ /legal/* /_next/static/* /brand/* /icon.svg /manifest.webmanifest /favicon.ico /robots.txt /api/v1/leads /api/v1/site/settings /api/v1/files/render/*
 	}
 	@quiet path /api/*
 	@rsc header RSC 1

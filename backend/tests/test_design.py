@@ -12,6 +12,8 @@ from app.modules.ai import images
 from app.modules.design import integrations as ext
 from app.modules.design import jobs, service
 from app.modules.design.service import Room
+from app.modules.factory import client as factory
+from app.modules.factory.settings import Conn
 from tests.conftest import idem
 from tests.scenario import build_world, post
 from tests.test_field import media_dir, photo  # noqa: F401
@@ -202,6 +204,7 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
     monkeypatch.setattr(s, "design_plan_reader", "yandex_ocr")
     monkeypatch.setattr(s, "ai_image", "yandexart")
     monkeypatch.setattr(s, "content_factory_url", "https://factory.example")
+    monkeypatch.setattr(s, "public_base_url", "https://moonra.example")
 
     sent: list[str] = []
 
@@ -218,18 +221,18 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
 
     briefs: list[dict] = []  # type: ignore[type-arg]
 
-    async def fake_order(brief: dict) -> str:  # type: ignore[type-arg]
+    async def fake_order(conn, brief: dict) -> str:  # type: ignore[no-untyped-def,type-arg]
         briefs.append(brief)
         return "job-1"
 
-    async def fake_status(job_id: str) -> tuple[str, str | None]:
-        return "done", "https://factory.example/v/1.mp4"
+    async def fake_status(conn, job_id: str) -> factory.JobState:  # type: ignore[no-untyped-def]
+        return factory.JobState("done", "https://factory.example/v/1.mp4")
 
     monkeypatch.setattr(ext, "read_plan", fake_read)
     monkeypatch.setattr(images, "start", fake_start)
     monkeypatch.setattr(images, "poll", fake_poll)
-    monkeypatch.setattr(ext, "order_video", fake_order)
-    monkeypatch.setattr(ext, "video_status", fake_status)
+    monkeypatch.setattr(factory, "order", fake_order)
+    monkeypatch.setattr(factory, "status", fake_status)
 
     await _seed()
     w = await build_world(client, admin)
@@ -272,6 +275,12 @@ async def test_plan_ocr_renders_and_video(  # type: ignore[no-untyped-def]
     assert p["video_status"] == "processing"
     brief = json.dumps(briefs[0], ensure_ascii=False)
     assert "japandi" in brief and "+7916" not in brief and "phone" not in brief
+    # Заводу уходят готовые картинки комнат по подписанным https-ссылкам, без названий комнат.
+    assert briefs[0]["kind"] == "design" and len(briefs[0]["images"]) == 4
+    first = briefs[0]["images"][0]
+    assert first["url"].startswith("https://moonra.example/api/v1/files/render/")
+    assert first["room_type"] == briefs[0]["rooms"][0]["room_type"]
+    assert all("room" not in r for r in briefs[0]["rooms"])
     async for db in get_session():
         assert await jobs.poll_videos(db) == 1
     p = (await client.get(base, headers=w.customer)).json()
@@ -301,19 +310,21 @@ async def test_http_clients() -> None:
             return httpx.Response(
                 200, json={"result": {"textAnnotation": {"fullText": "Кухня 9,8"}}}
             )
-        if request.url.path == "/jobs":
+        if request.method == "POST" and request.url.path == "/jobs":
             return httpx.Response(200, json={"id": "j1"})
+        assert request.url.params["id"] == "j1"
         return httpx.Response(200, json={"status": "done", "video_url": "http://insecure"})
 
     t = httpx.MockTransport(handler)
     s = get_settings()
-    old = (s.yandex_api_key, s.yandex_folder_id, s.content_factory_url, s.content_factory_key)
+    old = (s.yandex_api_key, s.yandex_folder_id)
     s.yandex_api_key, s.yandex_folder_id = "k", "f"
-    s.content_factory_url, s.content_factory_key = "https://factory.example/", "fk"
+    conn = Conn(url="https://factory.example", key="fk")
     try:
         assert await ext.read_plan(b"%PDF", "application/pdf", transport=t) == "Кухня 9,8"
-        assert await ext.order_video({}, transport=t) == "j1"
+        assert await factory.order(conn, {}, transport=t) == "j1"
         # Ссылку на ролик принимаем только https.
-        assert await ext.video_status("j1", transport=t) == ("done", None)
+        st = await factory.status(conn, "j1", transport=t)
+        assert st.status == "done" and st.video_url is None
     finally:
-        s.yandex_api_key, s.yandex_folder_id, s.content_factory_url, s.content_factory_key = old
+        s.yandex_api_key, s.yandex_folder_id = old

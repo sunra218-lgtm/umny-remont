@@ -16,7 +16,7 @@ services:
       - ./Caddyfile.test:/etc/caddy/Caddyfile:ro
     # Меняется вместе с Caddyfile.test: тогда update.sh пересоздаёт Caddy и тот читает новые правила.
     labels:
-      stand.caddyfile: "2"
+      stand.caddyfile: "3"
   backend:
     environment: *test-env
   worker:

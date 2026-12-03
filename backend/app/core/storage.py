@@ -124,9 +124,12 @@ def _file_sig(kind: str, file_id: uuid.UUID, exp: int, viewer: uuid.UUID) -> str
     return hmac.new(key, msg, hashlib.sha256).hexdigest()[:32]
 
 
-def signed_file_url(kind: str, file_id: uuid.UUID, viewer: uuid.UUID) -> str:
-    """Подписанная ссылка на служебный файл (накладная, голосовая заявка), 15 минут."""
-    exp = int(time.time()) + get_settings().media_link_ttl_s
+def signed_file_url(
+    kind: str, file_id: uuid.UUID, viewer: uuid.UUID, ttl_s: int | None = None
+) -> str:
+    """Подписанная ссылка на служебный файл (накладная, голосовая заявка), 15 минут.
+    ttl_s — для внешних сервисов, которые забирают файл не сразу (контент-завод)."""
+    exp = int(time.time()) + (ttl_s or get_settings().media_link_ttl_s)
     sig = _file_sig(kind, file_id, exp, viewer)
     return f"/api/v1/files/{kind}/{file_id}?exp={exp}&v={viewer}&sig={sig}"
 

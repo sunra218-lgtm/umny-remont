@@ -27,6 +27,7 @@ from app.modules.design.router import router as design_router
 from app.modules.design.stores_router import router as stores_router
 from app.modules.disputes.router import router as disputes_router
 from app.modules.estimates.router import router as estimates_router
+from app.modules.factory.router import router as factory_router
 from app.modules.field.router import router as field_router
 from app.modules.guide.router import router as guide_router
 from app.modules.inspections.router import router as inspections_router
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     api.include_router(stores_router)
     api.include_router(designer_router)
     api.include_router(ai_router)
+    api.include_router(factory_router)
     api.include_router(design_router)
     api.include_router(lux_router)
     api.include_router(soul_router)
