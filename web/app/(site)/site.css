@@ -1494,7 +1494,7 @@
 }
 .site .foot {
   display: grid;
-  grid-template-columns: 1.4fr repeat(3, 1fr);
+  grid-template-columns: 1.4fr repeat(4, 1fr);
   gap: 32px;
 }
 @media (max-width: 760px) {
@@ -2362,4 +2362,145 @@
   .site .deck-progress i {
     transition: none;
   }
+}
+
+/* ─── SEO-страницы: услуги, статьи, английская версия ─────── */
+.site .seo-hero {
+  padding: 48px 0 80px;
+}
+.site .seo-hero h1 {
+  font-size: clamp(32px, 5vw, 56px);
+  max-width: 920px;
+  margin-top: 14px;
+}
+.site .seo-hero .sub {
+  max-width: 760px;
+}
+.site .crumbs {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin-bottom: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.site .crumbs a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.site .crumbs a:hover {
+  color: var(--text);
+}
+.site .prose {
+  max-width: 860px;
+}
+.site .prose-sec + .prose-sec {
+  margin-top: 56px;
+}
+.site .prose h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  margin-bottom: 16px;
+}
+.site .prose p {
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.65;
+}
+.site .prose p + p,
+.site .prose .list + p,
+.site .prose .steps + p {
+  margin-top: 14px;
+}
+.site .prose .list {
+  margin: 18px 0 0;
+}
+.site .legal ul.list {
+  padding-left: 0;
+  gap: 12px;
+}
+.site .prose-steps {
+  margin-top: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.site .prose-steps h3 {
+  font-size: 17px;
+}
+.site .link-cards .card {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+.site .link-cards .card h3 {
+  font-size: 19px;
+}
+.site .link-cards .more {
+  margin-top: auto;
+  padding-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--gold-text, var(--gold));
+}
+.site .article h1 {
+  margin-top: 14px;
+}
+.site .article .lead {
+  max-width: none;
+  margin-top: 20px;
+}
+.site .toc {
+  margin: 32px 0 8px;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.site .toc ol {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.site .toc a {
+  color: var(--text);
+  text-decoration: none;
+}
+.site .toc a:hover {
+  color: var(--gold);
+}
+.site .article .prose > div {
+  scroll-margin-top: 90px;
+}
+.site .article .prose-sec {
+  margin-top: 40px;
+}
+.site .article-cta {
+  margin: 48px 0;
+}
+.site .article-cta h2 {
+  margin: 10px 0 10px;
+  font-size: 24px;
+}
+.site .article-cta p {
+  color: var(--muted);
+}
+.site .article-cta .cta-row {
+  margin-top: 20px;
+}
+.site .en-contact .list a {
+  color: var(--text);
+  font-weight: 600;
+}
+.site .en-contact .note {
+  margin-top: 16px;
+  color: var(--muted);
+}
+.site .legal a.btn-gold {
+  color: var(--gold-ink);
+}
+.site .legal a.btn {
+  text-decoration: none;
 }

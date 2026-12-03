@@ -86,6 +86,18 @@ export function SiteFooter() {
             <Link href="/presentation">Презентация для заказчика</Link>
           </div>
           <div>
+            <h4>Услуги</h4>
+            <Link href="/uslugi/remont-kvartiry-pod-klyuch">Ремонт под ключ</Link>
+            <Link href="/uslugi/dizayn-proekt-so-smetoy">Дизайн-проект со сметой</Link>
+            <Link href="/uslugi/priemka-remonta">Приёмка ремонта</Link>
+            <Link href="/uslugi/tehnadzor-za-remontom">Технадзор</Link>
+            <Link href="/uslugi/rabota-dlya-brigad">Работа для бригад</Link>
+            <Link href="/blog">Статьи о ремонте</Link>
+            <Link href="/en" hrefLang="en">
+              English
+            </Link>
+          </div>
+          <div>
             <h4>Кабинет</h4>
             <a href="/login">Войти</a>
             <Link href="/legal/personal-data">Политика персональных данных</Link>
