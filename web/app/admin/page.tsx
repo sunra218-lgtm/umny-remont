@@ -12,9 +12,10 @@ import { ErrorNote, Loading, Shell } from "../components";
 
 import { AiTab } from "./ai-tab";
 import { BrandTab } from "./brand-tab";
+import { FactoryTab } from "./factory-tab";
 import { NadzorTab } from "./nadzor-tab";
 
-type Tab = "pilot" | "nadzor" | "brand" | "ai" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "nadzor" | "brand" | "ai" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -31,6 +32,7 @@ export default function AdminPage() {
             ["nadzor", "Надзор и CRM"],
             ["brand", "Фирменный стиль"],
             ["ai", "Нейросети"],
+            ["factory", "Контент-завод"],
             ["leads", "Заявки с сайта"],
             ["orgs", "Организации"],
             ["disputes", "Споры"],
@@ -49,6 +51,7 @@ export default function AdminPage() {
       {tab === "nadzor" && <NadzorTab />}
       {tab === "brand" && <BrandTab />}
       {tab === "ai" && <AiTab />}
+      {tab === "factory" && <FactoryTab />}
       {tab === "leads" && (
         <LeadsTab
           onConnect={(lead) => {

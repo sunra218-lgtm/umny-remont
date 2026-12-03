@@ -16,6 +16,7 @@ from sqlalchemy import select, update
 
 from app.core.access import ObjectAccess, load_object
 from app.core.audit import audit
+from app.core.config import get_settings
 from app.core.deps import Auth, CurrentUser, DbSession, client_ip
 from app.core.ids import uuid7
 from app.core.problems import Problem
@@ -31,6 +32,8 @@ from app.modules.design import handoff as flow
 from app.modules.design import integrations as ext
 from app.modules.design import service
 from app.modules.design.service import Estimate, Room, SecurityOffer
+from app.modules.factory import client as factory
+from app.modules.factory import settings as factory_settings
 from app.modules.field.antifraud import NotAnImage, inspect_image
 
 router = APIRouter(tags=["design"])
@@ -115,7 +118,7 @@ async def info(current: Auth, db: DbSession) -> DesignInfo:
         room_slots=ROOM_SLOTS,
         plan_reader=ext.plan_reader_enabled(),
         renderer=bool(ai_settings.image_chain(ai)),
-        video=ext.video_enabled(),
+        video=await factory_settings.load(db) is not None,
     )
 
 
@@ -724,6 +727,53 @@ async def order_renders(
     return await _out(db, p, access, current)
 
 
+# Ссылки на картинки комнат для завода живут 12 часов: ролик может ждать в очереди.
+VIDEO_IMAGE_TTL_S = 12 * 3600
+
+
+async def _video_brief(
+    db: DbSession, p: DesignProject, mats: dict, est: Estimate, current: CurrentUser
+) -> dict:
+    """Обезличенный бриф ролика: стиль, типы и площади комнат, отделка, примерная сумма
+    и готовые картинки комнат (по подписанным ссылкам). Названия комнат, имена, адрес и
+    телефоны не уходят."""
+    rooms = [Room(**r) for r in p.rooms]
+    briefs = [privacy.brief_for_ai(p.style, service.room_brief(p, r, mats)) for r in rooms]
+    renders = {
+        r.room_key: r
+        for r in (
+            await db.execute(
+                select(DesignRender).where(
+                    DesignRender.project_id == p.id,
+                    DesignRender.version == p.version,
+                    DesignRender.status == "done",
+                    DesignRender.storage_key.is_not(None),
+                )
+            )
+        ).scalars()
+    }
+    base = get_settings().public_base_url.rstrip("/")
+    images = []
+    # Картинки в порядке комнат, не больше четырёх: из них завод делает сцены ролика.
+    for room, b in zip(rooms, briefs, strict=True):
+        render = renders.get(room.key)
+        if render is None or len(images) == 4:
+            continue
+        url = base + signed_file_url("render", render.id, current.id, ttl_s=VIDEO_IMAGE_TTL_S)
+        if url.startswith("https://"):
+            images.append({"url": url, "room_type": b["room_type"]})
+    return {
+        "kind": "design",
+        "project_id": str(p.id),
+        "version": p.version,
+        "style": p.style,
+        "rooms": briefs,
+        "images": images,
+        "total_rub": est.total_kop // 100,
+        "lang": "ru",
+    }
+
+
 @router.post(
     "/objects/{object_id}/design/video", response_model=ProjectOut, summary="Заказать ролик"
 )
@@ -731,19 +781,14 @@ async def order_video(
     object_id: uuid.UUID, current: Auth, request: Request, db: DbSession
 ) -> ProjectOut:
     p, access = await _editable(db, current, object_id)
-    if not ext.video_enabled():
+    conn = await factory_settings.load(db)
+    if conn is None:
         raise Problem(409, "video-off", "Ролики подключим, когда будет готов контент-завод")
     mats = {str(m.id): m for m in await service.active_materials(db)}
     est = await service.estimate(db, p)
-    brief = {
-        "project_id": str(p.id),
-        "version": p.version,
-        "style": p.style,
-        "rooms": [service.room_brief(p, Room(**r), mats) for r in p.rooms],
-        "total_rub": est.total_kop // 100,
-    }
+    p.video_job_id = None
     try:
-        p.video_job_id = await ext.order_video(brief)
+        p.video_job_id = await factory.order(conn, await _video_brief(db, p, mats, est, current))
     except Exception:  # noqa: BLE001
         raise Problem(502, "video-failed", "Контент-завод не ответил, попробуйте позже") from None
     p.video_status, p.video_url, p.video_requested_at = "processing", None, utcnow()

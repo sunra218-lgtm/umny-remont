@@ -20,10 +20,12 @@
 	# и инвесторов, надзор, услуги (/uslugi), статьи (/blog), английская версия (/en), sitemap.xml,
 	# страница о персональных данных, файлы сайта (скрипты, стили, шрифты,
 	# логотипы, иконка, manifest) и три адреса API — заявка с сайта, выбранный фирменный стиль и тарифы надзора.
+	# Картинки комнат по подписанным ссылкам тоже открыты: их забирает контент-завод, чтобы
+	# сделать ролик. Ссылка подписана сервером и живёт ограниченное время.
 	# Кабинеты, вход, админка и остальной API — за замком, как раньше.
 	@locked {
 		not header_regexp Cookie (^|;\s*)stand_gate={$STAND_GATE_TOKEN}(;|$)
-		not path / /builders /builders/ /partners /partners/ /investors /investors/ /nadzor /nadzor/ /uslugi /uslugi/* /blog /blog/* /en /en/* /sitemap.xml /legal/* /_next/static/* /brand/* /icon.svg /manifest.webmanifest /favicon.ico /robots.txt /api/v1/leads /api/v1/site/settings /api/v1/nadzor/tariffs
+		not path / /builders /builders/ /partners /partners/ /investors /investors/ /nadzor /nadzor/ /uslugi /uslugi/* /blog /blog/* /en /en/* /sitemap.xml /legal/* /_next/static/* /brand/* /icon.svg /manifest.webmanifest /favicon.ico /robots.txt /api/v1/leads /api/v1/site/settings /api/v1/nadzor/tariffs /api/v1/files/render/*
 	}
 	@quiet path /api/*
 	@rsc header RSC 1

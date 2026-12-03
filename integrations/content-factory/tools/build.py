@@ -1,0 +1,532 @@
+"""Собирает процессы n8n пакета moonra из рабочих процессов завода.
+
+    python3 tools/build.py
+
+Вход:  n8n/base/studio_workflows_v1.json — процессы завода на 03.12.2026 (P1, P2, P3, W99).
+Выход: n8n/moonra_workflows.json — изменённые P1 и P2 и новые P4 и P5.
+
+P1 Ежедневная партия: сначала строки контент-плана на сегодня (moonra_plan), потом свободные темы.
+P2 Ролик: умеет брать готовые кадры (картинки комнат с платформы), язык субтитров из сценария,
+   ролики заказчиков по дизайну принимаются сразу (настройка platform_design_auto_approve).
+P4 Сценарий для заказа платформы: бриф → сценарий (OpenRouter, через стоп-кран) → P2.
+P5 API для платформы: POST /webhook/moonra/jobs — заказ, GET /webhook/moonra/jobs?id= — статус.
+"""
+
+import copy
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = ROOT / "n8n" / "base" / "studio_workflows_v1.json"
+OUT = ROOT / "n8n" / "moonra_workflows.json"
+
+PG = {"postgres": {"id": "pgstudiodb000001", "name": "Studio DB"}}
+TG = {"telegramApi": {"id": "hMvO0vSrVO5R70Y6", "name": "Telegram account"}}
+OR = {"openRouterApi": {"id": "z4B8TUuFikl1Ko1T", "name": "OpenRouter"}}
+LLM_MODEL = "google/gemini-3.8-flash"
+SETTINGS = {"executionOrder": "v1", "timezone": "Europe/Moscow", "errorWorkflow": "w99studioerror01"}
+
+# Общие правила сценариста (их же видит P4). В выражениях n8n нельзя писать }} подряд,
+# поэтому промпты лежат в Code-узлах, а не в {{ }}.
+RULES = (
+    "Правила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», "
+    "«скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать "
+    "отзывы, кейсы, число объектов и любые цифры, которых нет в задании. "
+    "Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без "
+    "текста, букв и логотипов в кадре."
+)
+
+
+def code(name: str, js: str, pos: list[int]) -> dict:
+    return {
+        "parameters": {"mode": "runOnceForAllItems", "jsCode": js},
+        "name": name,
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": pos,
+    }
+
+
+def pg(name: str, query: str, pos: list[int], params: str | None = None) -> dict:
+    options: dict = {}
+    if params:
+        options["queryReplacement"] = params
+    return {
+        "parameters": {"operation": "executeQuery", "query": query, "options": options},
+        "name": name,
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.5,
+        "position": pos,
+        "credentials": PG,
+    }
+
+
+def tg(name: str, text: str, pos: list[int]) -> dict:
+    return {
+        "parameters": {
+            "chatId": "={{ $env.STUDIO_TELEGRAM_ADMIN_CHAT_ID }}",
+            "text": text,
+            "additionalFields": {"appendAttribution": False},
+        },
+        "name": name,
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": pos,
+        "credentials": TG,
+    }
+
+
+def if_true(name: str, expr: str, pos: list[int]) -> dict:
+    return {
+        "parameters": {
+            "conditions": {
+                "options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose"},
+                "conditions": [
+                    {
+                        "id": "c1",
+                        "leftValue": expr,
+                        "rightValue": True,
+                        "operator": {"type": "boolean", "operation": "true", "singleValue": True},
+                    }
+                ],
+                "combinator": "and",
+            },
+            "options": {},
+        },
+        "name": name,
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": pos,
+    }
+
+
+def llm(name: str, pos: list[int]) -> dict:
+    """Запрос к OpenRouter: тело готовит предыдущий Code-узел в поле llm_body."""
+    return {
+        "parameters": {
+            "method": "POST",
+            "url": "https://openrouter.ai/api/v1/chat/completions",
+            "sendBody": True,
+            "specifyBody": "json",
+            "jsonBody": "={{ JSON.stringify($json.llm_body) }}",
+            "options": {"timeout": 180000},
+            "authentication": "predefinedCredentialType",
+            "nodeCredentialType": "openRouterApi",
+        },
+        "name": name,
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": pos,
+        "credentials": OR,
+    }
+
+
+def run_p2(name: str, pos: list[int], wait: bool) -> dict:
+    return {
+        "parameters": {
+            "source": "database",
+            "workflowId": {"__rl": True, "value": "p2studiovideo001", "mode": "id"},
+            "mode": "each",
+            "options": {"waitForSubWorkflow": wait},
+        },
+        "name": name,
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": pos,
+    }
+
+
+def link(*names: str) -> dict:
+    """Цепочка узлов: каждый в следующий по первому выходу."""
+    return {a: {"main": [[{"node": b, "type": "main", "index": 0}]]} for a, b in zip(names, names[1:])}
+
+
+def node(wf: dict, name: str) -> dict:
+    return next(n for n in wf["nodes"] if n["name"] == name)
+
+
+# ---------------------------------------------------------------- P1
+
+
+def p1(base: dict) -> dict:
+    wf = copy.deepcopy(base)
+    # Заказы платформы, застрявшие до сценария (например, OpenRouter не ответил), — «не получился».
+    cl = node(wf, "Cleanup stale")["parameters"]
+    old_f = "f AS (UPDATE projects SET status='failed' WHERE status='generating' AND updated_at < NOW() - INTERVAL '1 hour' RETURNING id)"
+    assert old_f in cl["query"]
+    cl["query"] = cl["query"].replace(
+        old_f,
+        "f AS (UPDATE projects SET status='failed' WHERE (status='generating' OR (status='proposed' AND source='platform'))"
+        " AND updated_at < NOW() - INTERVAL '1 hour' RETURNING id)",
+    )
+    node(wf, "Settings")["parameters"]["query"] = (
+        "SELECT setting_num('videos_per_day')::int AS n,"
+        " (SELECT COALESCE(json_agg(title),'[]') FROM (SELECT title FROM projects ORDER BY created_at DESC LIMIT 60) t) AS recent,"
+        " to_char(NOW() AT TIME ZONE 'Europe/Moscow','YYYY-MM-DD\"T\"HH24MI') AS run,"
+        " (SELECT COALESCE(json_agg(row_to_json(pl) ORDER BY pl.slot),'[]') FROM (SELECT id, slot, rubric, goal, title, hook, cta, cta_code, language"
+        "   FROM moonra_plan WHERE plan_date = (NOW() AT TIME ZONE 'Europe/Moscow')::date AND project_id IS NULL ORDER BY slot) pl) AS plan,"
+        " (SELECT value FROM settings WHERE key='moonra_brand') AS brand,"
+        " COALESCE((SELECT value FROM settings WHERE key='moonra_utm_campaign'),'moonra') AS utm"
+    )
+    # Сколько роликов: не меньше, чем строк плана на сегодня.
+    node(wf, "Reserve LLM SQL")["parameters"]["jsCode"] = (
+        "const s=$input.first().json; const plan=(typeof s.plan==='string'?JSON.parse(s.plan):s.plan)||[];\n"
+        "const n=Math.max(plan.length,Math.max(1,Math.min(10,s.n||2)));\n"
+        "return [{json:{n, plan, brand:s.brand||'', utm:s.utm, recent:s.recent, run:s.run, sql:`SELECT * FROM budget_reserve('topics:${s.run}', NULL, NULL, 'openrouter', "
+        f"'{LLM_MODEL}', 'llm_script', (SELECT est_cost_usd*${{n}} FROM price_list WHERE provider='openrouter' AND model='{LLM_MODEL}' AND operation='llm_script'))`}}}}];"
+    )
+    # Промпт собирается в отдельном Code-узле.
+    prompt = code(
+        "Prompt",
+        "const a=$('Reserve LLM SQL').first().json; const plan=a.plan||[];\n"
+        "const sys=`Ты сценарист коротких вертикальных роликов для TikTok, Reels, Shorts и Telegram. Ролики делаем для бренда moonra.\\n\\nО moonra:\\n${a.brand}\\n\\n"
+        + RULES
+        + "\\n\\nВерни ТОЛЬКО JSON {\"videos\":[...]} ровно с N объектами. Каждый: {\"plan_id\": id строки плана или null, \"title\": заголовок до 60 символов, \"caption\": подпись к публикации 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": закадровый текст 40-55 слов (~20 секунд), живой, без эмодзи и хештегов, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, vertical 9:16, photorealistic, natural light, no text, no people faces; все 4 сцены в одном стиле одной квартиры, \"motion_prompt\": английский короткий промпт плавного движения камеры} }.`;\n"
+        "let user='N = '+a.n+'.';\n"
+        "if(plan.length){user+='\\n\\nПервые '+plan.length+' ролика — строго по строкам контент-плана, в том же порядке. Для каждого: plan_id = id строки; тема = title; первая фраза narration = hook дословно или очень близко; последняя фраза narration = cta дословно; caption начинается с cta. Язык ролика = language. Рубрика и цель подсказывают тон: Клиенты — спокойствие и контроль, Партнёры — честный договор и поток заказов.\\nСтроки плана: '+JSON.stringify(plan.map(p=>({id:p.id,rubric:p.rubric,goal:p.goal,title:p.title,hook:p.hook,cta:p.cta,language:p.language})));}\n"
+        "if(a.n>plan.length){user+='\\n\\nОстальные '+(a.n-plan.length)+' — свободные темы на русском (plan_id = null): советы, ошибки ремонта, до/после, материалы, планировка, бюджетные решения. Последняя фраза: «Рассчитайте ремонт за 2 минуты на moonra.pro». Недавние темы (не повторять): '+JSON.stringify(a.recent);}\n"
+        f"return [{{json:{{llm_body:{{model:'{LLM_MODEL}',response_format:{{type:'json_object'}},messages:[{{role:'system',content:sys}},{{role:'user',content:user}}]}}}}}}];",
+        [1650, -200],
+    )
+    llm_node = node(wf, "LLM scripts")
+    llm_node["parameters"]["jsonBody"] = "={{ JSON.stringify($json.llm_body) }}"
+    wf["nodes"].append(prompt)
+    wf["connections"]["LLM budget OK?"] = {
+        "main": [[{"node": "Prompt", "type": "main", "index": 0}], [{"node": "Alert LLM budget", "type": "main", "index": 0}]]
+    }
+    wf["connections"]["Prompt"] = {"main": [[{"node": "LLM scripts", "type": "main", "index": 0}]]}
+
+    # Проекты: у роликов из плана — бриф с призывом и ссылкой, отметка в moonra_plan.
+    node(wf, "Projects SQL")["parameters"]["jsCode"] = (
+        "const q=(v)=>{const s=String(v??'');const t='$z'+Math.random().toString(36).slice(2,8)+'$';return t+s+t;};\n"
+        "const raw=$input.first().json.choices[0].message.content;\n"
+        "const v=JSON.parse(raw.replace(/^```json\\s*|```$/g,'')).videos||[];\n"
+        "const a=$('Reserve LLM SQL').first().json; const plan=a.plan||[]; const byId={}; plan.forEach(p=>byId[p.id]=p);\n"
+        "const res=$('Reserve LLM').first().json.reservation_id;\n"
+        "const ok=v.filter(x=>x&&x.title&&x.narration&&Array.isArray(x.scenes)&&x.scenes.length>=4);\n"
+        "if(!ok.length) throw new Error('LLM не вернул валидных сценариев');\n"
+        "const used=new Set();\n"
+        "const pathFor=(p)=>p.cta_code==='P1'?'builders/':(p.cta_code==='P2'?'partners/':'');\n"
+        "const rows=ok.map(x=>{let p=byId[parseInt(x.plan_id)]; if(p&&used.has(p.id)) p=null; if(p) used.add(p.id);\n"
+        " const lang=p?(p.language||'ru'):'ru';\n"
+        " const brief=p?{plan_id:p.id, slot:p.slot, rubric:p.rubric, goal:p.goal, cta:p.cta, link:'moonra.pro/'+pathFor(p)+'?utm_source={площадка}&utm_medium=social&utm_campaign='+a.utm}:null;\n"
+        " const caption=p&&!String(x.caption||'').startsWith(p.cta)?p.cta+'\\n\\n'+(x.caption||''):x.caption;\n"
+        " return `(${q(x.title.slice(0,250))}, ${q(caption)}, ${q(x.hashtags)}, ${q(JSON.stringify({narration:x.narration,scenes:x.scenes.slice(0,4),voice:'Rachel',lang}))}, 'ready', date_trunc('week', NOW())::date, ${p?\"'ad'\":\"'overview'\"}, ${q(lang)}, ${p?p.id:'NULL'}, ${brief?q(JSON.stringify(brief))+'::jsonb':'NULL'})`;}).join(',');\n"
+        "return [{json:{sql_commit:`SELECT budget_commit(${res}) AS committed`, sql:`WITH ins AS (INSERT INTO projects (title, caption, hashtags, script_text, status, week_plan, content_mode, lang, plan_id, brief) VALUES ${rows} RETURNING id, title, plan_id),"
+        " upd AS (UPDATE moonra_plan m SET project_id=ins.id FROM ins WHERE m.id=ins.plan_id RETURNING m.id)"
+        " SELECT ins.id AS project_id, ins.title, (SELECT count(*) FROM upd) AS planned FROM ins`}}];"
+    )
+    node(wf, "Итог")["parameters"]["text"] = (
+        "=🎬 Утренняя партия готова: {{ $('Create projects').all().length }} ролик(ов) ждут приёмки выше"
+        "{{ $('Create projects').first().json.planned > 0 ? ', из них по контент-плану moonra: ' + $('Create projects').first().json.planned : '' }}."
+    )
+    wf["name"] = "P1 Ежедневная партия роликов"
+    return wf
+
+
+# ---------------------------------------------------------------- P2
+
+
+def p2(base: dict) -> dict:
+    wf = copy.deepcopy(base)
+    node(wf, "Args")["parameters"]["jsCode"] = (
+        "const j=$input.first().json; if(!j.project_id) throw new Error('нет project_id');\n"
+        "const pid=String(j.project_id).replace(/[^0-9a-f-]/gi,''); const att=parseInt(j.attempt||1);\n"
+        "return [{json:{pid,att,sql:`UPDATE projects SET status='generating' WHERE id='${pid}' RETURNING id,title,script_text,caption,hashtags,source,content_mode,lang,brief`}}];"
+    )
+    # Свои кадры (картинки комнат с платформы) — без оплаты генерации картинок.
+    node(wf, "Reserve SQL")["parameters"]["jsCode"] = (
+        "const a=$('Args').first().json; const p=$('Load project').first().json; const s=JSON.parse(p.script_text||'{}');\n"
+        "const own=(s.scenes||[]).slice(0,4).length>0 && (s.scenes||[]).slice(0,4).every(x=>typeof x.image_url==='string'&&x.image_url.startsWith('https://'));\n"
+        "const img=own?[]:[1,2,3,4].map(i=>`('img${i}','fal','fal-ai/flux/schnell','image')`);\n"
+        "const ops=[...img, ...[1,2,3,4].map(i=>`('vid${i}','fal','minimax/h3-max-turbo/image-to-video','video_5s')`), `('tts','fal','fal-ai/elevenlabs/tts/turbo-v2.5','tts')`].join(',');\n"
+        "return [{json:{own, sql:`WITH r AS (SELECT o.k, b.* FROM (VALUES ${ops}) o(k,prov,model,op)\n"
+        " CROSS JOIN LATERAL budget_reserve('${a.pid}:'||${a.att}||':'||o.k, '${a.pid}'::uuid, NULL, o.prov, o.model, o.op, NULL) b)\n"
+        " SELECT bool_and(ok) AS all_ok, COALESCE(json_agg(reservation_id) FILTER (WHERE ok),'[]') AS ids,\n"
+        "        string_agg(DISTINCT reason, '; ') FILTER (WHERE NOT ok) AS reasons, max(project_used) AS project_used FROM r`}}];"
+    )
+    node(wf, "Scenes")["parameters"]["jsCode"] = (
+        "const p=$('Load project').first().json; const s=JSON.parse(p.script_text);\n"
+        "return s.scenes.slice(0,4).map((x,i)=>({json:{i, image_prompt:x.image_prompt||'', motion_prompt:x.motion_prompt, image_url:x.image_url||null}}));"
+    )
+    own_if = if_true("Свои кадры?", "={{ $('Reserve SQL').first().json.own }}", [2420, 200])
+    wf["nodes"].append(own_if)
+    wf["connections"]["Scenes"] = {"main": [[{"node": "Свои кадры?", "type": "main", "index": 0}]]}
+    wf["connections"]["Свои кадры?"] = {
+        "main": [[{"node": "Video", "type": "main", "index": 0}], [{"node": "Image", "type": "main", "index": 0}]]
+    }
+    # Субтитры на языке сценария.
+    cap = node(wf, "Captions")["parameters"]
+    cap["jsonBody"] = cap["jsonBody"].replace(
+        "language:'ru'", "language:(JSON.parse($('Load project').first().json.script_text).lang||'ru')"
+    )
+    assert "JSON.parse($('Load project')" in cap["jsonBody"]
+    # Ролики заказчиков по дизайну: сразу «принят» (если так в настройках). Реклама — на приёмку.
+    fu = node(wf, "Final URL")["parameters"]
+    old = "sql:`UPDATE projects SET status='review', needs_human=true,"
+    assert old in fu["jsCode"]
+    fu["jsCode"] = fu["jsCode"].replace(
+        old,
+        "auto:(p.source==='platform'&&p.content_mode!=='ad'), source:p.source, brief:(typeof p.brief==='string'?JSON.parse(p.brief||'null'):p.brief),\n"
+        " sql:`UPDATE projects SET status=CASE WHEN source='platform' AND content_mode<>'ad' AND COALESCE(setting_num('platform_design_auto_approve'),1)=1 THEN 'approved' ELSE 'review' END,"
+        " approved_at=CASE WHEN source='platform' AND content_mode<>'ad' AND COALESCE(setting_num('platform_design_auto_approve'),1)=1 THEN NOW() ELSE approved_at END, needs_human=true,",
+    ).replace("RETURNING total_cost_usd`", "RETURNING total_cost_usd, status`")
+    send = node(wf, "Send for review")["parameters"]
+    send["additionalFields"]["caption"] = (
+        "={{ $('Final URL').first().json.source==='platform' ? ($('Final URL').first().json.auto ? '🏠 Ролик заказчика по дизайн-проекту (уже на сайте)\\n' : '📣 Реклама moonra из админки\\n') : '' }}"
+        "{{ $('Final URL').first().json.title }}\n\n{{ $('Final URL').first().json.caption }}\n{{ $('Final URL').first().json.hashtags }}"
+        "{{ $('Final URL').first().json.brief && $('Final URL').first().json.brief.link ? '\\n\\nСсылка: ' + $('Final URL').first().json.brief.link + '\\n(вместо {площадка}: telegram, instagram, youtube, tiktok, vk)' : '' }}"
+        "\n\nСтоимость: ${{ Number($json.total_cost_usd).toFixed(2) }}{{ $('Final URL').first().json.cap_ok ? '' : ' · без субтитров' }}"
+    )
+    return wf
+
+
+# ---------------------------------------------------------------- P4
+
+
+def p4() -> dict:
+    nodes = [
+        {"parameters": {}, "name": "Run", "type": "n8n-nodes-base.executeWorkflowTrigger", "typeVersion": 1, "position": [0, 0]},
+        pg(
+            "Load",
+            "SELECT p.id, p.brief, p.lang, p.content_mode, (SELECT value FROM settings WHERE key='moonra_brand') AS brand,"
+            " b.ok, b.reservation_id, b.reason FROM projects p"
+            f" CROSS JOIN LATERAL budget_reserve('script:'||p.id::text, p.id, NULL, 'openrouter', '{LLM_MODEL}', 'llm_script', NULL) b"
+            " WHERE p.id = $1::uuid AND p.source = 'platform' AND p.status = 'proposed'",
+            [220, 0],
+            "={{ [ String($json.project_id) ] }}",
+        ),
+        if_true("Бюджет есть?", "={{ $json.ok }}", [440, 0]),
+        pg(
+            "Hold",
+            "UPDATE projects SET status='budget_hold' WHERE id=$1::uuid RETURNING id",
+            [660, 200],
+            "={{ [ String($('Load').first().json.id) ] }}",
+        ),
+        tg("Alert", "=⛔ Стоп-кран: заказ платформы moonra не запущен. Причина: {{ $('Load').first().json.reason }}", [880, 200]),
+        code(
+            "Prompt",
+            "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\n"
+            "const lang=p.lang||'ru';\n"
+            "const fmt=' Верни ТОЛЬКО JSON {\"title\": до 60 символов, \"caption\": подпись 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": закадровый текст 40-55 слов (~20 секунд) на языке '+lang+', без эмодзи, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, vertical 9:16, photorealistic, no text, no people faces, \"motion_prompt\": английский короткий промпт плавного движения камеры}}. Все тексты (title, caption, hashtags, narration) на языке '+lang+'.';\n"
+            "let sys, user;\n"
+            "if(b.kind==='design'){\n"
+            " sys='Ты сценарист короткого вертикального ролика-презентации дизайн-проекта квартиры для заказчика. Спокойный тёплый тон, показываем будущий интерьер: стиль, комнаты, материалы и цвета отделки. Без цен, без имён и адресов. '+'"
+            + RULES.replace("'", "\\'")
+            + "'+fmt;\n"
+            " user='Проект: '+JSON.stringify({style:b.style, rooms:b.rooms})+(b.images&&b.images.length?'. Будет '+b.images.length+' готовых картинок комнат, сцены строго в этом порядке: '+JSON.stringify(b.images.map(i=>i.room_type))+'. Для каждой сцены motion_prompt — плавный проход камеры по этой комнате; image_prompt всё равно напиши.':'');\n"
+            "} else {\n"
+            " const who={clients:'заказчикам: ремонт под ключ с контролем и оплатой за принятое', builders:'бригадам и мастерам: заказы и честная оплата после приёмки', partners:'партнёрам: дизайнерам, экспертам, магазинам', app:'про приложение и личный кабинет moonra'}[b.audience]||'заказчикам';\n"
+            " const cta={clients:'moonra.pro', builders:'moonra.pro/builders', partners:'moonra.pro/partners', app:'moonra.pro'}[b.audience]||'moonra.pro';\n"
+            " sys='Ты сценарист рекламных вертикальных роликов (TikTok, Reels, Shorts) для бренда moonra.\\n\\nО moonra:\\n'+(p.brand||'')+'\\n\\n"
+            + RULES.replace("'", "\\'")
+            + " Первая фраза — зацепка, последняя — призыв перейти на '+cta+'.'+fmt;\n"
+            " user='Ролик '+who+'.'+(b.market?' Рынок: '+b.market+'.':'')+(b.idea?' Идея: '+b.idea:'');\n"
+            "}\n"
+            f"return [{{json:{{llm_body:{{model:'{LLM_MODEL}',response_format:{{type:'json_object'}},messages:[{{role:'system',content:sys}},{{role:'user',content:user}}]}}}}}}];",
+            [660, -100],
+        ),
+        llm("LLM", [880, -100]),
+        code(
+            "Script",
+            "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\n"
+            "const raw=$input.first().json.choices[0].message.content; const x=JSON.parse(raw.replace(/^```json\\s*|```$/g,''));\n"
+            "if(!x||!x.narration||!Array.isArray(x.scenes)||x.scenes.length<4) throw new Error('LLM не вернул сценарий для заказа платформы');\n"
+            "const imgs=(b.images||[]).map(u=>typeof u==='string'?u:(u&&u.url)).filter(u=>typeof u==='string'&&u.startsWith('https://')).slice(0,4);\n"
+            "const scenes=x.scenes.slice(0,4).map((s,i)=>imgs.length?{...s, image_url:imgs[i%imgs.length]}:s);\n"
+            "const script={narration:x.narration, scenes, voice:'Rachel', lang:p.lang||'ru'};\n"
+            "return [{json:{params:[String(p.id), String(x.title||'Ролик moonra').slice(0,250), String(x.caption||''), String(x.hashtags||''), JSON.stringify(script), String(p.reservation_id)]}}];",
+            [1100, -100],
+        ),
+        pg(
+            "Commit LLM",
+            "SELECT budget_commit($1::bigint) AS committed",
+            [1320, -100],
+            "={{ [ $json.params[5] ] }}",
+        ),
+        pg(
+            "Save",
+            "UPDATE projects SET title=$2, caption=$3, hashtags=$4, script_text=$5, status='ready'"
+            " WHERE id=$1::uuid RETURNING id AS project_id, 1 AS attempt",
+            [1540, -100],
+            "={{ $('Script').first().json.params }}",
+        ),
+        run_p2("Сделать ролик", [1760, -100], True),
+    ]
+    conns = {}
+    conns.update(link("Run", "Load", "Бюджет есть?"))
+    conns["Бюджет есть?"] = {
+        "main": [[{"node": "Prompt", "type": "main", "index": 0}], [{"node": "Hold", "type": "main", "index": 0}]]
+    }
+    conns.update(link("Hold", "Alert"))
+    conns.update(link("Prompt", "LLM", "Script", "Commit LLM", "Save", "Сделать ролик"))
+    return {
+        "id": "p4moonrascript01",
+        "name": "P4 moonra: сценарий для заказа платформы",
+        "nodes": nodes,
+        "connections": conns,
+        "active": False,
+        "settings": SETTINGS,
+    }
+
+
+# ---------------------------------------------------------------- P5
+
+AUTH = (
+    "encode(digest($1,'sha256'),'hex') = (SELECT value FROM settings WHERE key='platform_key_sha256')"
+    " AND length($1) >= 32"
+)
+
+
+def respond(name: str, pos: list[int]) -> dict:
+    return {
+        "parameters": {
+            "respondWith": "json",
+            "responseBody": "={{ JSON.stringify($json.body) }}",
+            "options": {"responseCode": "={{ $json.code }}"},
+        },
+        "name": name,
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": pos,
+    }
+
+
+def p5() -> dict:
+    token = "const h=$input.first().json.headers||{}; const m=String(h.authorization||h.Authorization||'').match(/^Bearer\\s+(\\S+)$/i); const token=m?m[1]:'';\n"
+    nodes = [
+        {
+            "parameters": {
+                "multipleMethods": True,
+                "httpMethod": ["POST", "GET"],
+                "path": "moonra/jobs",
+                "responseMode": "responseNode",
+                "options": {},
+            },
+            "name": "Платформа",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 2,
+            "position": [0, 0],
+            "webhookId": "6f1d6c52-6d0b-4b8e-9a51-2a4c1f0e7a01",
+        },
+        # ---- POST: заказ
+        code(
+            "Заказ: проверка",
+            token
+            + "const b=$input.first().json.body||{}; const kind=b.kind==='ad'?'ad':(b.kind==='design'||Array.isArray(b.rooms)?'design':'');\n"
+            "const t=(v,n)=>v==null?null:String(v).slice(0,n);\n"
+            "const langs=['ru','en','kk','uz','vi','id','ms','th','ar']; const lang=langs.includes(b.lang)?b.lang:'ru';\n"
+            "let brief=null, title='';\n"
+            "if(kind==='design'){\n"
+            " const rooms=(Array.isArray(b.rooms)?b.rooms:[]).slice(0,10).map(r=>({room_type:t(r.room_type||r.type,30), area_m2:Number(r.area_m2)||null, finishes:(r.finishes&&typeof r.finishes==='object'&&JSON.stringify(r.finishes).length<4000)?r.finishes:{}}));\n"
+            " const images=(Array.isArray(b.images)?b.images:[]).map(u=>typeof u==='string'?{url:u}:(u||{})).filter(u=>typeof u.url==='string'&&u.url.startsWith('https://')&&u.url.length<1000).slice(0,4).map(u=>({url:u.url, room_type:t(u.room_type,30)}));\n"
+            " brief={kind, style:t(b.style,30), rooms, images, version:Number(b.version)||null, platform_project:t(b.project_id,40)}; title='Дизайн-проект: '+(t(b.style,30)||'интерьер');\n"
+            "} else if(kind==='ad'){\n"
+            " const aud=['clients','builders','partners','app'].includes(b.audience)?b.audience:'clients';\n"
+            " brief={kind, audience:aud, market:t(b.market,40), idea:t(b.idea,1000)}; title='Реклама moonra: '+aud;\n"
+            "}\n"
+            "return [{json:{valid:!!brief, token, params:[token, title, JSON.stringify(brief||{}), lang, kind==='ad'?'ad':'overview']}}];",
+            [220, -200],
+        ),
+        if_true("Заказ верный?", "={{ $json.valid }}", [440, -200]),
+        pg(
+            "Ключ и заказ",
+            f"WITH a AS (SELECT {AUTH} AS ok),"
+            " ins AS (INSERT INTO projects (title, status, source, brief, lang, content_mode)"
+            "  SELECT $2, 'proposed', 'platform', $3::jsonb, $4, $5 WHERE (SELECT ok FROM a) RETURNING id)"
+            " SELECT COALESCE((SELECT ok FROM a), false) AS ok, (SELECT id FROM ins) AS id",
+            [660, -200],
+            "={{ $json.params }}",
+        ),
+        code(
+            "Заказ: ответ",
+            "const r=$input.first().json;\n"
+            "if(!r.ok||!r.id) return [{json:{code:401, body:{error:'unauthorized'}, project_id:null}}];\n"
+            "return [{json:{code:200, body:{id:String(r.id)}, project_id:String(r.id)}}];",
+            [880, -200],
+        ),
+        respond("Ответить на заказ", [1100, -200]),
+        if_true("Принят?", "={{ !!$('Заказ: ответ').first().json.project_id }}", [1320, -200]),
+        code("Args", "return [{json:{project_id:$('Заказ: ответ').first().json.project_id}}];", [1540, -200]),
+        {
+            "parameters": {
+                "source": "database",
+                "workflowId": {"__rl": True, "value": "p4moonrascript01", "mode": "id"},
+                "mode": "once",
+                "options": {"waitForSubWorkflow": False},
+            },
+            "name": "Сценарий и ролик",
+            "type": "n8n-nodes-base.executeWorkflow",
+            "typeVersion": 1.2,
+            "position": [1760, -200],
+        },
+        code("Неверный заказ", "return [{json:{code:400, body:{error:'bad brief'}}}];", [660, 0]),
+        respond("Ответить: ошибка", [880, 0]),
+        # ---- GET: статус
+        code(
+            "Статус: запрос",
+            token + "const id=String(($input.first().json.query||{}).id||'').slice(0,40);\n"
+            "return [{json:{params:[token, id]}}];",
+            [220, 300],
+        ),
+        pg(
+            "Ключ и статус",
+            f"WITH a AS (SELECT {AUTH} AS ok)"
+            " SELECT COALESCE((SELECT ok FROM a), false) AS ok, $2 AS req, p.status, p.final_video_url, p.title, p.caption, p.hashtags"
+            " FROM (SELECT 1) d LEFT JOIN projects p ON (SELECT ok FROM a) AND $2 ~ '^[0-9a-f-]{36}$'"
+            " AND p.id::text = $2 AND p.source = 'platform'",
+            [440, 300],
+            "={{ $json.params }}",
+        ),
+        code(
+            "Статус: ответ",
+            "const r=$input.first().json;\n"
+            "if(!r.ok) return [{json:{code:401, body:{error:'unauthorized'}}}];\n"
+            "if(r.req==='ping') return [{json:{code:200, body:{status:'ok', factory:'moonra'}}}];\n"
+            "if(!r.status) return [{json:{code:200, body:{status:'failed', error:'not found'}}}];\n"
+            "const done=['approved','published'].includes(r.status)&&r.final_video_url;\n"
+            "const failed=['failed','rejected'].includes(r.status);\n"
+            "return [{json:{code:200, body:{status:done?'done':(failed?'failed':'processing'), video_url:done?r.final_video_url:null, title:done?r.title:null, caption:done?r.caption:null, hashtags:done?r.hashtags:null}}}];",
+            [660, 300],
+        ),
+        respond("Ответить статус", [880, 300]),
+    ]
+    conns = {
+        "Платформа": {
+            "main": [
+                [{"node": "Заказ: проверка", "type": "main", "index": 0}],
+                [{"node": "Статус: запрос", "type": "main", "index": 0}],
+            ]
+        },
+        "Заказ верный?": {
+            "main": [
+                [{"node": "Ключ и заказ", "type": "main", "index": 0}],
+                [{"node": "Неверный заказ", "type": "main", "index": 0}],
+            ]
+        },
+        "Принят?": {"main": [[{"node": "Args", "type": "main", "index": 0}], []]},
+    }
+    conns.update(link("Заказ: проверка", "Заказ верный?"))
+    conns.update(link("Ключ и заказ", "Заказ: ответ", "Ответить на заказ", "Принят?"))
+    conns.update(link("Args", "Сценарий и ролик"))
+    conns.update(link("Неверный заказ", "Ответить: ошибка"))
+    conns.update(link("Статус: запрос", "Ключ и статус", "Статус: ответ", "Ответить статус"))
+    return {
+        "id": "p5moonraapi0001",
+        "name": "P5 moonra: API для платформы",
+        "nodes": nodes,
+        "connections": conns,
+        "active": False,
+        "settings": SETTINGS,
+    }
+
+
+def main() -> None:
+    base = {w["id"]: w for w in json.loads(BASE.read_text(encoding="utf-8"))}
+    out = [p2(base["p2studiovideo001"]), p4(), p5(), p1(base["p1studiodaily001"])]
+    OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{OUT.relative_to(ROOT)}: " + ", ".join(w["name"] for w in out))
+
+
+if __name__ == "__main__":
+    main()

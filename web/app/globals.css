@@ -1824,3 +1824,18 @@ label.file-btn:focus-within {
 .model-pick legend {
   margin: calc(var(--space) * 2) 0 var(--space);
 }
+
+/* Админка → «Контент-завод» */
+.code-block {
+  background: rgba(127, 127, 127, 0.08);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+.factory-videos {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
