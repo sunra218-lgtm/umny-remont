@@ -253,24 +253,41 @@ export function FactoryTab() {
         )}
         <fieldset className="factory-choice">
           <legend>Звук</legend>
-          <label>
-            <input type="radio" name="voice" checked={voice} onChange={() => setVoice(true)} /> С озвучкой (голос и субтитры)
-          </label>
-          <label>
-            <input type="radio" name="voice" checked={!voice} onChange={() => setVoice(false)} /> Без озвучки (только субтитры, музыку
-            можно добавить в соцсети при публикации)
-          </label>
+          <div className="tiles">
+            <label className={voice ? "active" : ""}>
+              <input type="radio" name="voice" checked={voice} onChange={() => setVoice(true)} />
+              <span>
+                С озвучкой
+                <small>Голос за кадром и субтитры</small>
+              </span>
+            </label>
+            <label className={!voice ? "active" : ""}>
+              <input type="radio" name="voice" checked={!voice} onChange={() => setVoice(false)} />
+              <span>
+                Без озвучки
+                <small>Только субтитры, музыку добавите в соцсети</small>
+              </span>
+            </label>
+          </div>
         </fieldset>
         <fieldset className="factory-choice">
           <legend>Формат</legend>
-          <label>
-            <input type="radio" name="orientation" checked={orientation === "vertical"} onChange={() => setOrientation("vertical")} />{" "}
-            Вертикальный 9:16 (Reels, Shorts, TikTok, Telegram)
-          </label>
-          <label>
-            <input type="radio" name="orientation" checked={orientation === "horizontal"} onChange={() => setOrientation("horizontal")} />{" "}
-            Горизонтальный 16:9 (YouTube, сайт)
-          </label>
+          <div className="tiles">
+            <label className={orientation === "vertical" ? "active" : ""}>
+              <input type="radio" name="orientation" checked={orientation === "vertical"} onChange={() => setOrientation("vertical")} />
+              <span>
+                Вертикальный 9:16
+                <small>Reels, Shorts, TikTok, Telegram</small>
+              </span>
+            </label>
+            <label className={orientation === "horizontal" ? "active" : ""}>
+              <input type="radio" name="orientation" checked={orientation === "horizontal"} onChange={() => setOrientation("horizontal")} />
+              <span>
+                Горизонтальный 16:9
+                <small>YouTube, сайт</small>
+              </span>
+            </label>
+          </div>
         </fieldset>
         <p className="muted small">
           Ролик 20 секунд плюс заставка с логотипом и moonra.pro, логотип в углу всего ролика (текущий фирменный стиль). Около
