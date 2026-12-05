@@ -18,6 +18,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: url("/en"), changeFrequency: "monthly", priority: 0.6 },
     { url: url("/legal/personal-data"), changeFrequency: "yearly", priority: 0.2 },
     { url: url("/legal/consent"), changeFrequency: "yearly", priority: 0.2 },
+    { url: url("/legal/account-consent"), changeFrequency: "yearly", priority: 0.2 },
+    { url: url("/legal/marketing-consent"), changeFrequency: "yearly", priority: 0.2 },
+    { url: url("/legal/terms"), changeFrequency: "yearly", priority: 0.2 },
   ];
   for (const l of landings) {
     const alt = langAlternates(l);

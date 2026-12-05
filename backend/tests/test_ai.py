@@ -42,6 +42,19 @@ def test_scrub_and_brief() -> None:
     assert "детская" in privacy.prompt_ru(b)
 
 
+def test_names_removed() -> None:
+    """ФИО ИП и имя клиента из профиля не уходят в модель."""
+    clean = privacy.scrub("Бригада ИП Петров Сергей Иванович, ИП Козлов С. И., ООО Ромашка")
+    assert "Петров" not in clean and "Козлов" not in clean
+    assert "ООО Ромашка" in clean
+    text = privacy.forget_names(
+        "Я Анна Смирнова, Анне нужен тёплый пол. Аннотация к ламинату.", "Анна Смирнова"
+    )
+    assert "Анн" not in text.replace("Аннотация", "") and "Смирнов" not in text
+    assert "Аннотация" in text and "ламинату" in text
+    assert privacy.forget_names("Ламинат дуб", None) == "Ламинат дуб"
+
+
 def test_chains(monkeypatch: pytest.MonkeyPatch) -> None:
     s = get_settings()
     for k in ("yandex_api_key", "yandex_folder_id", "gigachat_auth_key", "openai_api_key"):

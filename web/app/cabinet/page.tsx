@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { site } from "@/data/site";
 import { api, errorText } from "@/lib/api";
 import { useRequireAuth } from "@/lib/auth";
 import { describeDevice, formatDate, formatPhone, ORG_TYPE_LABELS, ROLE_LABELS } from "@/lib/format";
@@ -10,6 +11,8 @@ import type { AppNotification, Device, Me, OrgDevice } from "@/lib/types";
 import { ErrorNote, Loading, Shell } from "../components";
 import { TeamSection } from "../crew";
 import { CrmSection } from "../nadzor";
+
+const PD_EMAIL = site.company.pdEmail ?? site.contacts.email ?? "info@moonra.pro";
 
 export default function CabinetPage() {
   const { me, loading, reload } = useRequireAuth();
@@ -159,9 +162,52 @@ export default function CabinetPage() {
             </li>
           ))}
         </ul>
+        <MarketingToggle on={me.consents.some((c) => c.type === "marketing")} reload={reload} />
+        <p className="muted small">
+          Тексты:{" "}
+          <a href="/legal/account-consent" target="_blank" rel="noreferrer">
+            согласие на обработку данных
+          </a>
+          ,{" "}
+          <a href="/legal/marketing-consent" target="_blank" rel="noreferrer">
+            новости и предложения
+          </a>
+          ,{" "}
+          <a href="/legal/personal-data" target="_blank" rel="noreferrer">
+            политика
+          </a>
+          . Чтобы отозвать согласие на обработку данных, получить копию своих данных или удалить кабинет, напишите на{" "}
+          <a href={`mailto:${PD_EMAIL}`}>{PD_EMAIL}</a> — ответим в течение 10 рабочих дней.
+        </p>
       </section>
       <Notifications />
     </Shell>
+  );
+}
+
+/** Рекламные сообщения — только с согласия (38-ФЗ), отписаться можно в один клик. */
+function MarketingToggle({ on, reload }: { on: boolean; reload: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function toggle() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/me/consents/marketing", { method: on ? "DELETE" : "POST" });
+      await reload();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div style={{ marginTop: 12 }}>
+      <button type="button" className="secondary" disabled={busy} onClick={() => void toggle()}>
+        {busy ? "Сохраняем…" : on ? "Отписаться от новостей и предложений" : "Получать новости и предложения"}
+      </button>
+      <ErrorNote text={error} />
+    </div>
   );
 }
 

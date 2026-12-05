@@ -21,6 +21,7 @@ from app.modules.auth.schemas import (
     TokenOut,
 )
 from app.modules.auth.sms import get_sms_sender
+from app.modules.site.router import require_intake
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -41,8 +42,18 @@ def _set_refresh_cookie(response: Response, token: str) -> None:
     )
 
 
+async def _check_new_user(db: DbSession, phone: str) -> None:
+    """Пока приём закрыт, входят только уже зарегистрированные и администраторы из .env."""
+    if phone in get_settings().bootstrap_admin_phones:
+        return
+    exists = (await db.execute(select(User.id).where(User.phone == phone))).first()
+    if exists is None:
+        await require_intake(db)
+
+
 @router.post("/otp", response_model=OtpSentOut, status_code=202, summary="Отправить код по СМС")
-async def send_otp(body: PhoneIn, request: Request) -> OtpSentOut:
+async def send_otp(body: PhoneIn, request: Request, db: DbSession) -> OtpSentOut:
+    await _check_new_user(db, body.phone)
     issued = await otp.issue_otp(get_redis(), body.phone, client_ip(request))
     await get_sms_sender().send(body.phone, f"Код для входа в Умный ремонт: {issued.code}")
     return OtpSentOut(
@@ -58,6 +69,7 @@ async def verify_otp(
     body: OtpVerifyIn, request: Request, response: Response, db: DbSession
 ) -> TokenOut:
     ip = client_ip(request)
+    await _check_new_user(db, body.phone)
     existing = (await db.execute(select(User).where(User.phone == body.phone))).scalar_one_or_none()
     needs_consent = existing is None or not await service.has_active_consent(
         db, existing.id, ConsentType.pd_processing

@@ -102,6 +102,7 @@ export function SiteFooter() {
             <a href="/login">Войти</a>
             <Link href="/legal/personal-data">Политика персональных данных</Link>
             <Link href="/legal/consent">Согласие на обработку данных</Link>
+            <Link href="/legal/terms">Пользовательское соглашение</Link>
           </div>
           <div>
             <h4>Связаться</h4>

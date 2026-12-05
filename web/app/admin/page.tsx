@@ -12,6 +12,7 @@ import { ErrorNote, Loading, Shell } from "../components";
 
 import { AiTab } from "./ai-tab";
 import { BrandTab } from "./brand-tab";
+import { IntakeSwitch } from "./intake-switch";
 import { FactoryTab } from "./factory-tab";
 import { NadzorTab } from "./nadzor-tab";
 
@@ -52,6 +53,7 @@ export default function AdminPage() {
       {tab === "brand" && <BrandTab />}
       {tab === "ai" && <AiTab />}
       {tab === "factory" && <FactoryTab />}
+      {tab === "leads" && <IntakeSwitch />}
       {tab === "leads" && (
         <LeadsTab
           onConnect={(lead) => {
