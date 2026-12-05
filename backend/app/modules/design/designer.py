@@ -39,7 +39,7 @@ from app.models import (
 )
 from app.modules.ai import llm
 from app.modules.ai import settings as ai_settings
-from app.modules.ai.privacy import scrub
+from app.modules.ai.privacy import forget_names, scrub
 from app.modules.contracts import router as contracts
 from app.modules.design import handoff as flow
 from app.modules.design import service
@@ -872,7 +872,8 @@ async def chat(object_id: uuid.UUID, body: ChatIn, current: Auth, db: DbSession)
         question = body.messages[-1].text
     else:
         raise Problem(422, "bad-chat", "Последним должно быть сообщение клиента")
-    question = scrub(question.strip())
+    # Вопрос может уйти в модель за границей: убираем контакты и имя клиента из профиля.
+    question = forget_names(scrub(question.strip()), current.user.full_name)
     if not question:
         raise Problem(422, "bad-chat", "Напишите вопрос")
     step = progress(p, org_id is not None)

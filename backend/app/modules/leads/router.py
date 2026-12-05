@@ -23,6 +23,7 @@ from app.core.redis import get_redis
 from app.core.security import utcnow
 from app.core.validators import normalize_phone
 from app.models import Lead
+from app.modules.site.router import require_intake
 
 log = logging.getLogger(__name__)
 
@@ -143,6 +144,7 @@ async def create_lead(
             "Нужно согласие на обработку персональных данных",
             "Без согласия мы не можем сохранить телефон и перезвонить.",
         )
+    await require_intake(db)
     if body.website:
         return LeadAccepted()
     s = get_settings()

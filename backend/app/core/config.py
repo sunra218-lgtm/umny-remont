@@ -158,7 +158,10 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 300
     rate_limit_writes_per_minute: int = 60
 
-    consent_text_version: str = "2026-11-v2"
+    consent_text_version: str = "2026-12-v3"
+    # «Приём заявок» до первого переключения в админке. Выключенный приём закрывает формы
+    # и регистрацию новых телефонов (например, на время проверки или до уведомления в РКН).
+    intake_default_open: bool = True
     idempotency_ttl_s: int = 24 * 3600
 
     @field_validator("cors_origins", "bootstrap_admin_phones", mode="before")

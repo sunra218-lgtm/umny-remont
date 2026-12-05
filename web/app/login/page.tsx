@@ -132,15 +132,25 @@ export default function LoginPage() {
               <label className="check">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                 <span>
-                  Соглашаюсь на обработку персональных данных по{" "}
-                  <a href="/legal/personal-data" target="_blank" rel="noreferrer">
-                    политике
+                  Даю{" "}
+                  <a href="/legal/account-consent" target="_blank" rel="noreferrer">
+                    согласие на обработку персональных данных
+                  </a>{" "}
+                  и принимаю{" "}
+                  <a href="/legal/terms" target="_blank" rel="noreferrer">
+                    пользовательское соглашение
                   </a>
                 </span>
               </label>
               <label className="check">
                 <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
-                <span>Хочу получать новости и предложения (необязательно)</span>
+                <span>
+                  Хочу получать новости и предложения (
+                  <a href="/legal/marketing-consent" target="_blank" rel="noreferrer">
+                    согласие
+                  </a>
+                  , необязательно)
+                </span>
               </label>
               <ErrorNote text={error} />
               <button type="submit" className="primary" disabled={busy || code.length !== 6}>

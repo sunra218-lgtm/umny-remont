@@ -43,6 +43,15 @@ export function LeadForm({ audience, submitLabel = "Отправить заяв�
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
+
+  useEffect(() => {
+    // Админка → «Заявки с сайта» → «Приём заявок». Выключен — форму не показываем.
+    fetch("/api/v1/site/settings", { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { intake_open?: boolean } | null) => setClosed(d?.intake_open === false))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const on = (e: Event) => setSaved((e as CustomEvent<SavedCalc>).detail);
@@ -102,6 +111,17 @@ export function LeadForm({ audience, submitLabel = "Отправить заяв�
       setError(err instanceof Error ? err.message : "Не получилось отправить, попробуйте ещё раз.");
     }
   };
+
+  if (closed) {
+    return (
+      <div className="panel done" role="status">
+        <h3 style={{ fontSize: 22 }}>Скоро запуск</h3>
+        <p className="muted" style={{ marginTop: 10 }}>
+          Мы пока не принимаем заявки через сайт. Загляните чуть позже — страницы с услугами и ценами уже открыты.
+        </p>
+      </div>
+    );
+  }
 
   if (state === "done") {
     return (
