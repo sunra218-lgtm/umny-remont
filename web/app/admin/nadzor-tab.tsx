@@ -8,7 +8,18 @@ import { money } from "@/lib/i18n";
 
 import { ErrorNote, Loading } from "../components";
 
-type TariffCfg = { price_m2: number | string; min_price: number | string; visits: number; cameras: number };
+type TariffCode = "control" | "project" | "start" | "standard" | "lux" | "builder";
+type TariffCfg = {
+  price_m2: number | string;
+  min_price: number | string;
+  visits: number;
+  cameras: number;
+  base_price: number | string;
+  included_m2: number | string;
+  monthly_price: number | string | null;
+  enabled: boolean;
+};
+type InspectorCfg = { one: number | string; final: number | string; pack3: number | string; all: number | string; all_visits: number };
 type CountryCfg = {
   active: boolean;
   currency: string;
@@ -17,9 +28,10 @@ type CountryCfg = {
   crm_vat_pct: number | string;
   duration_months: number;
   monthly_markup_pct: number | string;
-  tariffs: Record<"start" | "standard" | "lux", TariffCfg>;
+  tariffs: Partial<Record<TariffCode, TariffCfg>>;
   crm: Record<"crew" | "company" | "pro", number | string>;
   crm_trial_days: number;
+  inspector: InspectorCfg | null;
 };
 type Config = { countries: Record<string, CountryCfg> };
 type Overview = {
@@ -30,9 +42,27 @@ type Overview = {
 
 const COUNTRY_NAMES: Record<string, string> = { RU: "Россия", KZ: "Казахстан", UZ: "Узбекистан", AE: "ОАЭ" };
 const TARIFFS = [
-  ["start", "Старт"],
-  ["standard", "Стандарт"],
-  ["lux", "Люкс"],
+  ["control", "Контроль"],
+  ["project", "Проект + Контроль"],
+  ["start", "Надзор Старт"],
+  ["standard", "Надзор Стандарт"],
+  ["lux", "Надзор Люкс"],
+  ["builder", "Строитель: «Свой объект»"],
+] as const;
+const PACKS = [
+  ["one", "Приёмка этапа"],
+  ["final", "Финальная приёмка"],
+  ["pack3", "Пакет «3 приёмки»"],
+  ["all", "Пакет «Каждый этап»"],
+] as const;
+const TARIFF_FIELDS = [
+  ["base_price", "Цена за объект"],
+  ["included_m2", "Входит м²"],
+  ["price_m2", "За м² (сверх)"],
+  ["min_price", "Минимум"],
+  ["monthly_price", "В месяц"],
+  ["visits", "Выездов"],
+  ["cameras", "Камер"],
 ] as const;
 const PLANS = [
   ["crew", "Бригада"],
@@ -80,8 +110,9 @@ export function NadzorTab() {
       <section className="card">
         <h2>Модель «Надзор + CRM»: тарифы</h2>
         <p className="muted">
-          Заказчик платит подрядчику напрямую, платформа берёт плату за надзор (за м², с НДС) и подписку CRM с подрядчика. Новые цены действуют для новых расчётов; уже
-          выбранные тарифы не меняются. Страну включайте, когда готовы банк, юрлицо и эксперты на месте.
+          Заказчик платит подрядчику напрямую, платформа берёт плату за тариф (с НДС), выезды приёмщика и подписку CRM с подрядчика. Цена тарифа = цена за объект + (площадь − входит
+          м²) × цена за м², но не меньше минимума. «В месяц» — фиксированный платёж при помесячной оплате; пусто — разовая цена плюс наценка. Новые цены действуют для новых
+          расчётов; уже выбранные тарифы не меняются. Страну включайте, когда готовы банк, юрлицо и приёмщики на месте.
         </p>
         <div className="tabs" role="tablist" aria-label="Страна">
           {Object.keys(cfg.countries).map((code) => (
@@ -122,40 +153,68 @@ export function NadzorTab() {
           <table>
             <thead>
               <tr>
-                <th>Тариф надзора</th>
-                <th className="num">Цена за м², {c.currency}</th>
-                <th className="num">Минимум за объект</th>
-                <th className="num">Выездов эксперта</th>
-                <th className="num">Камер</th>
+                <th>Тариф</th>
+                <th>Включён</th>
+                {TARIFF_FIELDS.map(([f, label]) => (
+                  <th key={f} className="num">
+                    {label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {TARIFFS.map(([code, label]) => (
-                <tr key={code}>
-                  <td>{label}</td>
-                  {(["price_m2", "min_price", "visits", "cameras"] as const).map((f) => (
-                    <td key={f} className="num">
-                      <input
-                        className="small"
-                        aria-label={`${label}: ${f}`}
-                        inputMode="decimal"
-                        value={String(c.tariffs[code][f])}
-                        onChange={(e) =>
-                          patch((x) => {
-                            const v = num(e.target.value);
-                            if (f === "visits" || f === "cameras") x.tariffs[code][f] = Number(v) || 0;
-                            else x.tariffs[code][f] = v;
-                          })
-                        }
-                        style={{ maxWidth: 120 }}
-                      />
+              {TARIFFS.map(([code, label]) => {
+                const tr = c.tariffs[code];
+                if (!tr) return null;
+                return (
+                  <tr key={code}>
+                    <td>{label}</td>
+                    <td>
+                      <input type="checkbox" aria-label={`${label}: включён`} checked={tr.enabled} onChange={(e) => patch((x) => void (x.tariffs[code]!.enabled = e.target.checked))} />
                     </td>
-                  ))}
-                </tr>
-              ))}
+                    {TARIFF_FIELDS.map(([f, flabel]) => (
+                      <td key={f} className="num">
+                        <input
+                          className="small"
+                          aria-label={`${label}: ${flabel}`}
+                          inputMode="decimal"
+                          value={tr[f] === null ? "" : String(tr[f])}
+                          onChange={(e) =>
+                            patch((x) => {
+                              const t = x.tariffs[code]!;
+                              const v = num(e.target.value);
+                              if (f === "visits" || f === "cameras") t[f] = Number(v) || 0;
+                              else if (f === "monthly_price") t[f] = v.trim() === "" ? null : v;
+                              else t[f] = v;
+                            })
+                          }
+                          style={{ maxWidth: 100 }}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
+        {c.inspector && (
+          <>
+            <h3 style={{ marginTop: 12 }}>Наш приёмщик (по желанию заказчика), {c.currency}</h3>
+            <div className="grid2">
+              {PACKS.map(([code, label]) => (
+                <div key={code}>
+                  <label htmlFor={`insp-${code}`}>{label}</label>
+                  <input id={`insp-${code}`} inputMode="decimal" value={String(c.inspector![code])} onChange={(e) => patch((x) => void (x.inspector![code] = num(e.target.value)))} />
+                </div>
+              ))}
+              <div>
+                <label htmlFor="insp-all-visits">Выездов в пакете «Каждый этап»</label>
+                <input id="insp-all-visits" inputMode="numeric" value={String(c.inspector.all_visits)} onChange={(e) => patch((x) => void (x.inspector!.all_visits = Number(e.target.value) || 2))} />
+              </div>
+            </div>
+          </>
+        )}
         <div className="grid2" style={{ marginTop: 12 }}>
           {PLANS.map(([code, label]) => (
             <div key={code}>

@@ -619,6 +619,9 @@ function Acts({ detail, checklist, onChanged }: { detail: StageDetail; checklist
             {a.contractor_signed_at && <div>Подрядчик подписал {formatDate(a.contractor_signed_at)}</div>}
             {a.customer_signed_at && <div>Заказчик подписал {formatDate(a.customer_signed_at)}</div>}
             {a.reject_reason && <div>Причина отказа: {a.reject_reason}</div>}
+            <div>
+              <Link href={`/print/act/${a.id}`}>Акт для печати или PDF — для обеих сторон</Link>
+            </div>
           </div>
           {a.can_sign && signing?.actId !== a.id && (
             <div className="row">

@@ -12,7 +12,17 @@ type Country = {
   vat_pct: string;
   duration_months: number;
   monthly_markup_pct: string;
-  tariffs: { code: "start" | "standard" | "lux"; price_m2: string; min_price: string; visits: number; cameras: number }[];
+  tariffs: {
+    code: "control" | "project" | "start" | "standard" | "lux" | "builder";
+    price_m2: string;
+    min_price: string;
+    visits: number;
+    cameras: number;
+    base_price: string;
+    included_m2: string;
+    monthly_price: string | null;
+    enabled: boolean;
+  }[];
   crm: Record<"crew" | "company" | "pro", string>;
   crm_trial_days: number;
 };
@@ -42,9 +52,15 @@ const TEXT = {
       ["Кабинет", "Этапы, фото, замечания и понятный сигнал: можно платить подрядчику или нет."],
     ],
     tariffsEyebrow: "Тарифы",
-    tariffsTitle: "Цена за квадратный метр, с НДС",
-    names: { start: "Старт", standard: "Стандарт", lux: "Люкс" },
+    tariffsTitle: "Тарифы, цены с НДС",
+    names: { control: "Контроль", project: "Проект + Контроль", start: "Надзор Старт", standard: "Надзор Стандарт", lux: "Надзор Люкс", builder: "Свой объект" },
+    perObject: "за ремонт",
+    perMonthShort: "или в месяц",
+    upTo: (m2: string, price: string) => `до ${m2} м², дальше ${price} за м²`,
     tariffText: {
+      control: "Смета по ценам вашей бригады, материалы с артикулами, отчёты по этапам, акты и договор. Приёмщик — по желанию.",
+      project: "Всё из «Контроля» плюс дизайн-проект с визуализациями и ведомостью материалов.",
+      builder: "Строитель ведёт объект своего клиента.",
       start: "Замер, приёмка скрытых работ и финальная приёмка.",
       standard: "Замер, приёмка каждого этапа, камера на объекте.",
       lux: "Выезд раз в 1–1,5 недели, тепловизор и влагомер, две камеры.",
@@ -97,9 +113,15 @@ const TEXT = {
       ["Dashboard", "Stages, photos, remarks and a clear signal: OK to pay the contractor or not."],
     ],
     tariffsEyebrow: "Plans",
-    tariffsTitle: "Price per square metre, VAT included",
-    names: { start: "Start", standard: "Standard", lux: "Lux" },
+    tariffsTitle: "Plans, VAT included",
+    names: { control: "Control", project: "Design + Control", start: "Supervision Start", standard: "Supervision Standard", lux: "Supervision Lux", builder: "Own project" },
+    perObject: "per renovation",
+    perMonthShort: "or per month",
+    upTo: (m2: string, price: string) => `up to ${m2} m², then ${price} per m²`,
     tariffText: {
+      control: "Estimate at your crew's prices, materials with item codes, stage reports, acts and a contract. Inspector optional.",
+      project: "Everything in Control plus a design project with visualisations and a materials list.",
+      builder: "The builder runs their own client's project.",
       start: "Measurement, hidden-works inspection and final acceptance.",
       standard: "Measurement, acceptance of every stage, a camera on site.",
       lux: "A visit every 1–1.5 weeks, thermal imager and moisture meter, two cameras.",
@@ -216,15 +238,31 @@ export function NadzorLanding({ lang }: { lang: Lang }) {
           {country && (
             <>
               <div className="cards">
-                {country.tariffs.map((tr) => (
+                {country.tariffs
+                  .filter((tr) => tr.enabled && tr.code !== "builder")
+                  .map((tr) => (
                   <div className="card" key={tr.code}>
                     <h3>{T.names[tr.code]}</h3>
-                    <p style={{ fontSize: 28, fontWeight: 700, margin: "8px 0" }}>
-                      {fmt(tr.price_m2)} <span className="small">{T.perM2}</span>
-                    </p>
-                    <p className="small">
-                      {T.min} {fmt(tr.min_price)} · {tr.visits} {T.visits}
-                    </p>
+                    {Number(tr.base_price) > 0 ? (
+                      <>
+                        <p style={{ fontSize: 28, fontWeight: 700, margin: "8px 0" }}>
+                          {fmt(tr.base_price)} <span className="small">{T.perObject}</span>
+                        </p>
+                        <p className="small">
+                          {tr.monthly_price && `${T.perMonthShort} ${fmt(tr.monthly_price)}`}
+                          {Number(tr.included_m2) > 0 && T.upTo(String(Number(tr.included_m2)), fmt(tr.price_m2))}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p style={{ fontSize: 28, fontWeight: 700, margin: "8px 0" }}>
+                          {fmt(tr.price_m2)} <span className="small">{T.perM2}</span>
+                        </p>
+                        <p className="small">
+                          {T.min} {fmt(tr.min_price)} · {tr.visits} {T.visits}
+                        </p>
+                      </>
+                    )}
                     <p>{T.tariffText[tr.code]}</p>
                   </div>
                 ))}

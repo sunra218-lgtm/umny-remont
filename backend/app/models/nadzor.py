@@ -79,7 +79,7 @@ class PlatformCharge(UUIDPk, Timestamps, Base):
     __tablename__ = "platform_charges"
     __table_args__ = (CheckConstraint("amount_minor > 0", name="amount_positive"),)
 
-    kind: Mapped[str] = mapped_column(String(15), nullable=False)  # supervision | crm
+    kind: Mapped[str] = mapped_column(String(15), nullable=False)  # supervision | crm | visits
     supervision_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("supervision_plans.id", ondelete="CASCADE"), index=True
     )
@@ -90,6 +90,8 @@ class PlatformCharge(UUIDPk, Timestamps, Base):
     org_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"), index=True)
     payer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # kind = visits: сколько выездов приёмщика добавится к объекту после оплаты.
+    visits: Mapped[int | None] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     purpose: Mapped[str] = mapped_column(String(300), nullable=False)
     # Номер платежа: взнос рассрочки надзора или оплачиваемый месяц CRM (с 1).

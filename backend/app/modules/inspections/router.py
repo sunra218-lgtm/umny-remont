@@ -37,6 +37,7 @@ from app.models.enums import (
     StageStatus,
 )
 from app.modules.checklists.router import items_of, template_for_stage_type
+from app.modules.nadzor.router import stop_points_apply
 from app.modules.notifications import service as notes
 from app.modules.notifications.service import MSK
 from app.modules.objects.router import _stage_out, ensure_assignment
@@ -235,7 +236,8 @@ async def submit_stage(
         raise Problem(403, "forbidden", "Этап сдаёт прораб или руководитель подрядчика")
     checklist = await stage_checklist(db, stage)
     missing = [r.title for r in checklist.items if r.id in checklist.missing]
-    target = StageStatus.inspection if stage.is_stop_point else StageStatus.acceptance
+    stop = stage.is_stop_point and await stop_points_apply(db, access.obj)
+    target = StageStatus.inspection if stop else StageStatus.acceptance
     _change_stage(db, request, current, stage, target, "stage.submitted", missing_items=missing)
     if target == StageStatus.acceptance:
         notes.notify(
