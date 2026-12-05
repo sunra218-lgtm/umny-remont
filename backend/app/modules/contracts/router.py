@@ -204,6 +204,7 @@ async def _build(
         approved_on=est.approved_at.date() if est.approved_at else None,
         work_kop=est.total_work_kop,
         material_kop=est.total_material_kop,
+        direct=obj.work_model == "nadzor",
         stages=[
             template.StageLine(
                 s.seq,

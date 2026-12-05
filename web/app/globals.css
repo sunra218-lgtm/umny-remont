@@ -1892,3 +1892,22 @@ label.file-btn:focus-within {
   display: block;
   color: var(--muted);
 }
+
+/* Печать договора и акта: /print/act/… и /print/contract/… */
+.print-doc .contract-text {
+  max-height: none;
+}
+@media print {
+  .no-print,
+  header,
+  nav,
+  footer {
+    display: none !important;
+  }
+  .print-doc .contract-text {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    font-size: 11pt;
+  }
+}

@@ -228,7 +228,8 @@ export function ContractSection({ obj, onSigned }: { obj: RepairObject; onSigned
           <p>
             <button type="button" className="link" onClick={() => setFull(!full)} aria-expanded={full}>
               {full ? "Свернуть текст договора" : "Читать договор полностью"}
-            </button>
+            </button>{" "}
+            · <Link href={`/print/contract/${obj.id}`}>Распечатать или сохранить PDF</Link>
           </p>
           {full && <pre className="contract-text">{c.text}</pre>}
           {c.can_sign &&

@@ -23,10 +23,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import SiteSetting
 
-Tariff = Literal["start", "standard", "lux"]
+Tariff = Literal["start", "standard", "lux", "control", "project", "builder"]
 Billing = Literal["once", "monthly"]
 CrmPlan = Literal["crew", "company", "pro"]
-TARIFFS: tuple[str, ...] = ("start", "standard", "lux")
+InspectorPack = Literal["one", "final", "pack3", "all"]
+# Порядок показа. start/standard/lux — надзор с выездами эксперта (модель 06);
+# control/project — сервис без взаиморасчётов (модель 09): система, дизайн, смета, отчёты и
+# акты, а приёмщик — по желанию, отдельными выездами; builder — тот же «Контроль», но платит
+# строитель за объект своего клиента.
+TARIFFS: tuple[str, ...] = ("control", "project", "start", "standard", "lux", "builder")
+REQUIRED_TARIFFS: tuple[str, ...] = ("start", "standard", "lux")
+# Тарифы без выездов эксперта: стоп-точки не ждут инспектора, этап принимает заказчик сам
+# (или заказанный им приёмщик).
+SELF_ACCEPT_TARIFFS: tuple[str, ...] = ("control", "project", "builder")
+# Тариф, который выбирает и оплачивает строитель, а не заказчик.
+BUILDER_TARIFFS: tuple[str, ...] = ("builder",)
+INSPECTOR_PACKS: tuple[str, ...] = ("one", "final", "pack3", "all")
 CRM_PLANS: tuple[str, ...] = ("crew", "company", "pro")
 SETTING_KEY = "nadzor"
 
@@ -39,10 +51,39 @@ CURRENCY_EXPONENT = {"RUB": 2, "KZT": 2, "UZS": 2, "AED": 2, "USD": 2, "EUR": 2}
 
 
 class TariffIn(BaseModel):
-    price_m2: Decimal = Field(gt=0, le=10_000_000)
+    # Цена = base_price + (площадь − included_m2) × price_m2, но не меньше min_price.
+    price_m2: Decimal = Field(ge=0, le=10_000_000)
     min_price: Decimal = Field(ge=0, le=1_000_000_000)
-    visits: int = Field(ge=1, le=60)
+    visits: int = Field(ge=0, le=60)
     cameras: int = Field(ge=0, le=10)
+    base_price: Decimal = Field(default=Decimal(0), ge=0, le=1_000_000_000)
+    included_m2: Decimal = Field(default=Decimal(0), ge=0, le=2000)
+    # Помесячно: фиксированный платёж в месяц вместо надбавки к разовой цене.
+    monthly_price: Decimal | None = Field(default=None, gt=0, le=1_000_000_000)
+    enabled: bool = True
+
+    @model_validator(mode="after")
+    def _has_price(self) -> "TariffIn":
+        if self.price_m2 <= 0 and self.base_price <= 0:
+            raise ValueError("У тарифа нужна цена: за м² или за объект")
+        return self
+
+
+class InspectorIn(BaseModel):
+    """Наш приёмщик по желанию заказчика: цены выездов и пакетов (с НДС)."""
+
+    one: Decimal = Field(gt=0, le=1_000_000_000)  # приёмка этапа
+    final: Decimal = Field(gt=0, le=1_000_000_000)  # финальная приёмка
+    pack3: Decimal = Field(gt=0, le=1_000_000_000)  # 3 приёмки
+    all: Decimal = Field(gt=0, le=1_000_000_000)  # каждый этап
+    all_visits: int = Field(ge=2, le=30)
+
+
+PACK_VISITS_FIXED = {"one": 1, "final": 1, "pack3": 3}
+
+
+def pack_visits(inspector: InspectorIn, pack: str) -> int:
+    return inspector.all_visits if pack == "all" else PACK_VISITS_FIXED[pack]
 
 
 class CrmIn(BaseModel):
@@ -63,11 +104,12 @@ class CountryIn(BaseModel):
     tariffs: dict[Tariff, TariffIn]
     crm: CrmIn
     crm_trial_days: int = Field(ge=0, le=90)
+    inspector: InspectorIn | None = None
 
     @model_validator(mode="after")
     def _all_tariffs(self) -> "CountryIn":
-        if set(self.tariffs) != set(TARIFFS):
-            raise ValueError("Нужны все три тарифа: start, standard, lux")
+        if not set(REQUIRED_TARIFFS) <= set(self.tariffs):
+            raise ValueError("Нужны тарифы start, standard, lux")
         if self.currency not in CURRENCY_EXPONENT:
             raise ValueError(f"Валюта {self.currency} пока не поддерживается")
         return self
@@ -75,6 +117,26 @@ class CountryIn(BaseModel):
 
 class NadzorConfig(BaseModel):
     countries: dict[str, CountryIn]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill_new(cls, data: Any) -> Any:
+        """Конфиг, сохранённый в админке до появления новых тарифов, дополняем значениями по
+        умолчанию, а не отбрасываем целиком."""
+        if not isinstance(data, dict) or not isinstance(data.get("countries"), dict):
+            return data
+        data = copy.deepcopy(data)
+        for code, c in data["countries"].items():
+            base = DEFAULT_CONFIG["countries"].get(code)
+            if not isinstance(c, dict) or base is None:
+                continue
+            tariffs = c.setdefault("tariffs", {})
+            if isinstance(tariffs, dict):
+                for k, v in base["tariffs"].items():
+                    tariffs.setdefault(k, copy.deepcopy(v))
+            if c.get("inspector") is None and base.get("inspector"):
+                c["inspector"] = copy.deepcopy(base["inspector"])
+        return data
 
     @model_validator(mode="after")
     def _codes(self) -> "NadzorConfig":
@@ -90,6 +152,27 @@ def _t(price: int | float, min_price: int, visits: int, cameras: int) -> dict[st
     return {"price_m2": price, "min_price": min_price, "visits": visits, "cameras": cameras}
 
 
+def _svc(
+    base: int | float, monthly: int | float | None, price_m2: int | float = 0, included_m2: int = 0
+) -> dict[str, Any]:
+    """Тариф сервиса без выездов: цена за объект, помесячно — фиксированный платёж."""
+    return {
+        "price_m2": price_m2,
+        "min_price": 0,
+        "visits": 0,
+        "cameras": 0,
+        "base_price": base,
+        "included_m2": included_m2,
+        "monthly_price": monthly,
+    }
+
+
+def _insp(
+    one: int | float, final: int | float, pack3: int | float, all_: int | float
+) -> dict[str, Any]:
+    return {"one": one, "final": final, "pack3": pack3, "all": all_, "all_visits": 6}
+
+
 DEFAULT_CONFIG: dict[str, Any] = {
     "countries": {
         "RU": {
@@ -101,12 +184,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "duration_months": 4,
             "monthly_markup_pct": 5,
             "tariffs": {
+                "control": _svc(14900, 4900),
+                "project": _svc(39900, None, 490, 60),
+                "builder": _svc(6900, None),
                 "start": _t(900, 40_000, 4, 0),
                 "standard": _t(1700, 80_000, 8, 1),
                 "lux": _t(2600, 130_000, 12, 2),
             },
             "crm": {"crew": 2900, "company": 7900, "pro": 14900},
             "crm_trial_days": 14,
+            "inspector": _insp(7900, 9900, 22900, 39900),
         },
         "KZ": {
             "active": False,
@@ -117,12 +204,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "duration_months": 3,
             "monthly_markup_pct": 5,
             "tariffs": {
+                "control": _svc(39900, 12900),
+                "project": _svc(99000, None, 1200, 60),
+                "builder": _svc(19900, None),
                 "start": _t(2400, 120_000, 4, 0),
                 "standard": _t(4200, 220_000, 7, 1),
                 "lux": _t(7000, 380_000, 10, 2),
             },
             "crm": {"crew": 15000, "company": 40000, "pro": 75000},
             "crm_trial_days": 14,
+            "inspector": _insp(24900, 29900, 69900, 119000),
         },
         "UZ": {
             "active": False,
@@ -133,12 +224,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "duration_months": 3,
             "monthly_markup_pct": 5,
             "tariffs": {
+                "control": _svc(449000, 149000),
+                "project": _svc(1190000, None, 14000, 60),
+                "builder": _svc(199000, None),
                 "start": _t(38000, 2_000_000, 4, 0),
                 "standard": _t(72000, 3_800_000, 7, 1),
                 "lux": _t(110000, 6_000_000, 10, 2),
             },
             "crm": {"crew": 250000, "company": 650000, "pro": 1200000},
             "crm_trial_days": 14,
+            "inspector": _insp(290000, 390000, 890000, 1490000),
         },
         "AE": {
             "active": False,
@@ -149,12 +244,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "duration_months": 3,
             "monthly_markup_pct": 5,
             "tariffs": {
+                "control": _svc(449, 149),
+                "project": _svc(1990, None, 18, 90),
+                "builder": _svc(199, None),
                 "start": _t(45, 3500, 4, 0),
                 "standard": _t(80, 6500, 7, 1),
                 "lux": _t(140, 12000, 10, 2),
             },
             "crm": {"crew": 199, "company": 499, "pro": 999},
             "crm_trial_days": 14,
+            "inspector": _insp(650, 1490, 2290, 3490),
         },
     }
 }
@@ -201,11 +300,18 @@ def quote(cfg: NadzorConfig, country: str, tariff: str, billing: str, area_m2: D
     c = cfg.countries[country]
     t = c.tariffs[tariff]  # type: ignore[index]
     price_m2 = to_minor(t.price_m2, c.currency)
-    once = max(to_minor(t.price_m2 * area_m2, c.currency), to_minor(t.min_price, c.currency))
+    billable_m2 = max(Decimal(0), area_m2 - t.included_m2)
+    once = max(
+        to_minor(t.base_price + t.price_m2 * billable_m2, c.currency),
+        to_minor(t.min_price, c.currency),
+    )
     if billing == "monthly":
         months = c.duration_months
-        with_markup = Decimal(once) * (1 + c.monthly_markup_pct / 100)
-        installment = math.ceil(with_markup / months)
+        if t.monthly_price is not None:
+            installment = to_minor(t.monthly_price, c.currency)
+        else:
+            with_markup = Decimal(once) * (1 + c.monthly_markup_pct / 100)
+            installment = math.ceil(with_markup / months)
         total = installment * months
     else:
         months, installment, total = 1, once, once

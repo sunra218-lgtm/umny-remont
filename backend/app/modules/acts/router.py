@@ -16,7 +16,7 @@ from app.core.deps import Auth, CurrentUser, DbSession, client_ip
 from app.core.problems import Problem
 from app.core.redis import get_redis
 from app.domain.statuses import ensure_transition
-from app.models import Act, Inspection, Organization, Payment, Signature, Stage
+from app.models import Act, Inspection, Organization, Payment, Signature, Stage, User
 from app.models.enums import (
     ActStatus,
     InspectionResult,
@@ -25,6 +25,7 @@ from app.models.enums import (
     SignedDocumentType,
     StageStatus,
 )
+from app.modules.nadzor.router import stop_points_apply
 from app.modules.notifications import service as notes
 from app.modules.payments import service as payments
 from app.modules.signing.service import confirm_signature, request_signature
@@ -198,7 +199,7 @@ async def create_act(stage_id: uuid.UUID, current: Auth, request: Request, db: D
         if hold is None or hold.status != PaymentStatus.held:
             raise Problem(409, "no-hold", "Деньги на этап не зарезервированы")
     inspection_id = None
-    if stage.is_stop_point:
+    if stage.is_stop_point and await stop_points_apply(db, access.obj):
         inspection_id = await db.scalar(
             select(Inspection.id)
             .where(Inspection.stage_id == stage.id, Inspection.result == InspectionResult.passed)
@@ -384,3 +385,79 @@ async def reject(
     )
     await db.commit()
     return await act_out(db, act, access)
+
+
+class ActDocumentOut(BaseModel):
+    title: str
+    text: str
+
+
+def _rub(kop: int) -> str:
+    whole, cents = divmod(kop, 100)
+    return f"{whole:,}".replace(",", " ") + f",{cents:02d} ₽"
+
+
+@router.get(
+    "/acts/{act_id}/document",
+    response_model=ActDocumentOut,
+    summary="Текст акта для печати и PDF (обеим сторонам)",
+)
+async def act_document(act_id: uuid.UUID, current: Auth, db: DbSession) -> ActDocumentOut:
+    """Один и тот же текст видят заказчик, подрядчик и администратор: его можно распечатать
+    или сохранить в PDF и переслать. В модели «Надзор» акт — основание для оплаты напрямую."""
+    act = await db.get(Act, act_id)
+    if act is None:
+        raise Problem(404, "not-found", "Акт не найден")
+    access = await load_object(db, current, act.object_id)
+    obj = access.obj
+    stage = await db.get(Stage, act.stage_id)
+    org = await db.get(Organization, obj.contractor_org_id) if obj.contractor_org_id else None
+    customer = await db.get(User, obj.customer_id)
+    signed = await _signed_at(db, act)
+
+    def when(i: int) -> str:
+        if len(signed) <= i:
+            return "не подписан"
+        return "подписан кодом из СМС " + signed[i].astimezone(notes.MSK).strftime(
+            "%d.%m.%Y %H:%M (МСК)"
+        )
+
+    if act.inspection_id:
+        check = "Проверка инженером (приёмщиком) Платформы пройдена."
+    else:
+        check = "Этап принимается Заказчиком по фотоотчётам в сервисе."
+    if obj.work_model == "nadzor":
+        pay = (
+            "Оплата этапа — напрямую Заказчиком Подрядчику по договору подряда, после подписи "
+            "акта обеими сторонами. Платформа в расчётах не участвует."
+        )
+    else:
+        pay = "Оплата этапа — из резерва Заказчика в банке после подписи акта обеими сторонами."
+    lines = [
+        f"АКТ № {act.number} СДАЧИ-ПРИЁМКИ ЭТАПА РЕМОНТНЫХ РАБОТ",
+        f"Дата формирования: {act.created_at.astimezone(notes.MSK).strftime('%d.%m.%Y')}",
+        "",
+        f"Объект: {obj.address_text}",
+        f"Заказчик: {(customer.full_name if customer else None) or '—'}, "
+        f"телефон {customer.phone if customer else '—'}",
+        f"Подрядчик: {org.legal_name if org else '—'}, ИНН {org.inn if org else '—'}",
+        "",
+        f"Этап: {stage.seq}. {stage.title}" if stage else "Этап: —",
+        f"Работы: {_rub(act.work_kop)}",
+        f"Материалы: {_rub(act.material_kop)}",
+        f"Итого по этапу: {_rub(act.work_kop + act.material_kop)}",
+        "",
+        "Подрядчик сдал, а Заказчик принял работы этапа в объёме и по цене сметы. " + check,
+        pay,
+        "",
+        f"Подрядчик: {when(0)}",
+        f"Заказчик: {when(1)}",
+    ]
+    if act.status == ActStatus.rejected and act.reject_reason:
+        lines += ["", f"Заказчик отказался подписать акт. Причина: {act.reject_reason}"]
+    lines += [
+        "",
+        "Подписи — простая электронная подпись (ст. 6, 9 Федерального закона № 63-ФЗ).",
+        f"Контрольная сумма документа: {await document_hash(db, act, access)}",
+    ]
+    return ActDocumentOut(title=f"Акт № {act.number}", text="\n".join(lines))

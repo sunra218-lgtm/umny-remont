@@ -12,7 +12,20 @@ import type { RepairObject } from "@/lib/types";
 
 import { ErrorNote, Loading } from "./components";
 
-export type TariffCode = "start" | "standard" | "lux";
+export type TariffCode = "control" | "project" | "start" | "standard" | "lux" | "builder";
+type TariffInfo = {
+  code: TariffCode;
+  price_m2: string;
+  min_price: string;
+  visits: number;
+  cameras: number;
+  base_price: string;
+  included_m2: string;
+  monthly_price: string | null;
+  enabled: boolean;
+};
+type PackCode = "one" | "final" | "pack3" | "all";
+const PACKS: PackCode[] = ["one", "final", "pack3", "all"];
 export type CrmPlan = "crew" | "company" | "pro";
 type Country = {
   code: string;
@@ -23,15 +36,16 @@ type Country = {
   crm_vat_pct: string;
   duration_months: number;
   monthly_markup_pct: string;
-  tariffs: { code: TariffCode; price_m2: string; min_price: string; visits: number; cameras: number }[];
+  tariffs: TariffInfo[];
   crm: Record<CrmPlan, string>;
   crm_trial_days: number;
+  inspector: (Record<PackCode, string> & { all_visits: number }) | null;
 };
 export type Tariffs = { countries: Country[]; default_country: string };
 type Quote = { currency: string; months: number; once_minor: number; total_minor: number; installment_minor: number; visits: number };
 export type Charge = {
   id: string;
-  kind: "supervision" | "crm";
+  kind: "supervision" | "crm" | "visits";
   status: "pending" | "paid" | "failed" | "refunded";
   amount_minor: number;
   currency: string;
@@ -63,7 +77,19 @@ type Plan = {
 type Signal = { stage_id: string; seq: number; title: string; signal: "pay" | "paid" | "wait" | "idle" };
 type SupervisionState = { work_model: "turnkey" | "nadzor"; plan: Plan | null; signals: Signal[] };
 
-export const TARIFF_CODES: TariffCode[] = ["start", "standard", "lux"];
+export const TARIFF_CODES: TariffCode[] = ["control", "project", "start", "standard", "lux"];
+
+/** Цена тарифа одной строкой: «14 900 ₽ за ремонт или 4 900 ₽ в месяц», «1 700 ₽ за м²». */
+function tariffPrice(tr: TariffInfo, currency: string, lang: Lang): string {
+  if (Number(tr.base_price) > 0) {
+    let text = t(lang, "tariff.per_object", { price: majorMoney(tr.base_price, currency, lang) });
+    if (Number(tr.included_m2) > 0 && Number(tr.price_m2) > 0)
+      text += " " + t(lang, "tariff.included_m2", { m2: Number(tr.included_m2), price: majorMoney(tr.price_m2, currency, lang) });
+    if (tr.monthly_price) text += " " + t(lang, "tariff.or_monthly", { price: majorMoney(tr.monthly_price, currency, lang) });
+    return text;
+  }
+  return t(lang, "tariff.per_m2", { price: majorMoney(tr.price_m2, currency, lang) });
+}
 export const CRM_PLANS: CrmPlan[] = ["crew", "company", "pro"];
 
 export function useTariffs(): Tariffs | null {
@@ -181,6 +207,7 @@ export function SupervisionSection({ obj, onChanged }: { obj: RepairObject; onCh
 
   const plan = state.plan;
   const country = activeCountry(tariffs, plan?.country);
+  const isBuilder = obj.access.can_manage_team && !obj.access.is_admin && !obj.access.is_customer;
   return (
     <section className="card" id="supervision">
       <div className="row between">
@@ -190,14 +217,16 @@ export function SupervisionSection({ obj, onChanged }: { obj: RepairObject; onCh
       <p>{t(lang, "sv.lead")}</p>
       {plan && plan.status !== "new" ? (
         <PlanSummary plan={plan} lang={lang} />
-      ) : obj.access.is_customer && country ? (
+      ) : obj.access.is_customer && country && plan?.tariff !== "builder" ? (
         <PlanChooser obj={obj} country={country} plan={plan} lang={lang} busy={busy} run={run} />
+      ) : isBuilder && country ? (
+        <BuilderOffer obj={obj} country={country} plan={plan} lang={lang} busy={busy} run={run} />
       ) : plan ? (
         <PlanSummary plan={plan} lang={lang} />
       ) : (
         <p className="muted">{t(lang, "sv.includes")}</p>
       )}
-      {plan && obj.access.is_customer && plan.next_payment_minor && (
+      {plan && (plan.tariff === "builder" ? isBuilder : obj.access.is_customer) && plan.next_payment_minor && (
         <div className="row" style={{ marginTop: 12 }}>
           <button
             className="primary"
@@ -212,6 +241,9 @@ export function SupervisionSection({ obj, onChanged }: { obj: RepairObject; onCh
             {t(lang, "sv.pay", { amount: money(plan.next_payment_minor, plan.currency, lang) })}
           </button>
         </div>
+      )}
+      {plan && plan.status !== "new" && obj.access.is_customer && country?.inspector && (
+        <InspectorBuy objectId={obj.id} plan={plan} country={country} lang={lang} busy={busy} run={run} />
       )}
       <Signals signals={state.signals} lang={lang} />
       {canSwitch && obj.access.is_customer && (
@@ -244,8 +276,12 @@ function PlanSummary({ plan, lang }: { plan: Plan; lang: Lang }) {
           {paid ? t(lang, "sv.paid_full") : t(lang, "sv.paid_part", { paid: money(plan.paid_minor, plan.currency, lang), total: money(plan.total_minor, plan.currency, lang) })}
         </span>
       </dd>
-      <dt>{t(lang, "sv.visits_label")}</dt>
-      <dd>{t(lang, "sv.visits", { used: plan.visits_used, total: plan.visits_included })}</dd>
+      {plan.visits_included > 0 && (
+        <>
+          <dt>{t(lang, "sv.visits_label")}</dt>
+          <dd>{t(lang, "sv.visits", { used: plan.visits_used, total: plan.visits_included })}</dd>
+        </>
+      )}
       {plan.cameras > 0 && (
         <>
           <dt>{t(lang, "sv.cameras_label")}</dt>
@@ -271,7 +307,9 @@ function PlanChooser({
   busy: boolean;
   run: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
-  const [tariff, setTariff] = useState<TariffCode>(plan?.tariff ?? "standard");
+  const offered = country.tariffs.filter((tr) => tr.enabled && tr.code !== "builder");
+  const [tariff, setTariff] = useState<TariffCode>(plan?.tariff ?? (offered.some((tr) => tr.code === "project") ? "project" : (offered[0]?.code ?? "standard")));
+  const current = offered.find((tr) => tr.code === tariff);
   const [billing, setBilling] = useState<"once" | "monthly">(plan?.billing ?? "once");
   const [area, setArea] = useState(obj.area_m2 ?? "");
   const [accept, setAccept] = useState(false);
@@ -288,15 +326,16 @@ function PlanChooser({
     <div>
       <p className="muted small">{t(lang, "sv.includes")}</p>
       <div className="tariffs">
-        {country.tariffs.map((tr) => (
+        {offered.map((tr) => (
           <label key={tr.code} className={tariff === tr.code ? "card choice active" : "card choice"} style={{ cursor: "pointer" }}>
             <span className="row" style={{ gap: 8, alignItems: "baseline" }}>
               <input type="radio" name="tariff" checked={tariff === tr.code} onChange={() => setTariff(tr.code)} />
               <b>{t(lang, `tariff.${tr.code}` as Key)}</b>
             </span>
-            <span style={{ display: "block", marginTop: 4 }}>{t(lang, "tariff.per_m2", { price: majorMoney(tr.price_m2, country.currency, lang) })}</span>
+            <span style={{ display: "block", marginTop: 4 }}>{tariffPrice(tr, country.currency, lang)}</span>
             <span className="muted small" style={{ display: "block" }}>
-              {t(lang, `tariff.${tr.code}.text` as Key)} {t(lang, "tariff.visits", { n: tr.visits })}.
+              {t(lang, `tariff.${tr.code}.text` as Key)}
+              {tr.visits > 0 && <> {t(lang, "tariff.visits", { n: tr.visits })}.</>}
             </span>
           </label>
         ))}
@@ -310,7 +349,11 @@ function PlanChooser({
           <label htmlFor="sv-billing">{t(lang, "billing.label")}</label>
           <select id="sv-billing" value={billing} onChange={(e) => setBilling(e.target.value as "once" | "monthly")}>
             <option value="once">{t(lang, "billing.once")}</option>
-            <option value="monthly">{t(lang, "billing.monthly", { months: country.duration_months, pct: Number(country.monthly_markup_pct) })}</option>
+            <option value="monthly">
+              {current?.monthly_price
+                ? t(lang, "billing.monthly_fixed", { months: country.duration_months, price: majorMoney(current.monthly_price, country.currency, lang) })
+                : t(lang, "billing.monthly", { months: country.duration_months, pct: Number(country.monthly_markup_pct) })}
+            </option>
           </select>
         </div>
       </div>
@@ -348,6 +391,112 @@ function PlanChooser({
         >
           {plan ? t(lang, "sv.change") : t(lang, "sv.choose")}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** «Свой объект»: строитель сам платит за ведение объекта своего клиента в системе. */
+function BuilderOffer({
+  obj,
+  country,
+  plan,
+  lang,
+  busy,
+  run,
+}: {
+  obj: RepairObject;
+  country: Country;
+  plan: Plan | null;
+  lang: Lang;
+  busy: boolean;
+  run: (fn: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [accept, setAccept] = useState(false);
+  const tr = country.tariffs.find((x) => x.code === "builder" && x.enabled);
+  if (!tr) return <p className="muted">{t(lang, "sv.includes")}</p>;
+  return (
+    <div className="card choice">
+      <b>{t(lang, "tariff.builder")}</b> · {tariffPrice(tr, country.currency, lang)}
+      <p className="muted small">{t(lang, "tariff.builder.text")}</p>
+      {!plan && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+            <span>
+              {t(lang, "sv.offer")}{" "}
+              <Link href={lang === "en" ? "/legal/nadzor-offer?lang=en" : "/legal/nadzor-offer"} target="_blank">
+                {t(lang, "sv.offer.link")}
+              </Link>
+            </span>
+          </label>
+          <button
+            className="primary"
+            disabled={busy || !accept}
+            onClick={() =>
+              void run(() =>
+                api(`/objects/${obj.id}/supervision`, { method: "POST", body: { tariff: "builder", billing: "once", country: country.code, accept_offer: accept } }),
+              )
+            }
+          >
+            {t(lang, "sv.choose")}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Наш приёмщик по желанию: разовый выезд или пакет, оплата сразу онлайн. */
+function InspectorBuy({
+  objectId,
+  plan,
+  country,
+  lang,
+  busy,
+  run,
+}: {
+  objectId: string;
+  plan: Plan;
+  country: Country;
+  lang: Lang;
+  busy: boolean;
+  run: (fn: () => Promise<unknown>) => Promise<void>;
+}) {
+  const insp = country.inspector;
+  if (!insp) return null;
+  const left = plan.visits_included - plan.visits_used;
+  return (
+    <div style={{ marginTop: 16 }}>
+      <h3>{t(lang, "insp.title")}</h3>
+      <p className="muted small">{t(lang, "insp.lead")}</p>
+      {left > 0 && (
+        <p className="ok">
+          {t(lang, "insp.left", { n: left })} <Link href={`/objects/${objectId}#services`}>{t(lang, "insp.order")}</Link>
+        </p>
+      )}
+      <div className="tariffs">
+        {PACKS.map((p) => (
+          <div key={p} className="card choice">
+            <b>{t(lang, `insp.${p}` as Key)}</b>
+            <span style={{ display: "block", marginTop: 4 }}>{majorMoney(insp[p], plan.currency, lang)}</span>
+            <span className="muted small" style={{ display: "block", margin: "4px 0 8px" }}>
+              {t(lang, `insp.${p}.text` as Key, { n: insp.all_visits })}
+            </span>
+            <button
+              className="secondary small"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const c = await api<Charge>(`/objects/${objectId}/supervision/visits`, { method: "POST", body: { pack: p } });
+                  if (c.pay_url) location.assign(c.pay_url);
+                })
+              }
+            >
+              {t(lang, "insp.buy")}
+            </button>
+          </div>
+        ))}
       </div>
     </div>
   );

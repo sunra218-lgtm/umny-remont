@@ -56,7 +56,20 @@ CHARGE_TTL = timedelta(hours=24)
 CRM_MONTH = timedelta(days=30)
 
 # Названия для чеков и СМС. Интерфейс берёт переводы из web/lib/i18n.ts.
-TARIFF_RU = {"start": "Старт", "standard": "Стандарт", "lux": "Люкс"}
+TARIFF_RU = {
+    "start": "Старт",
+    "standard": "Стандарт",
+    "lux": "Люкс",
+    "control": "Контроль",
+    "project": "Проект + Контроль",
+    "builder": "Свой объект",
+}
+PACK_RU = {
+    "one": "Приёмка этапа",
+    "final": "Финальная приёмка",
+    "pack3": "Пакет «3 приёмки»",
+    "all": "Пакет «Каждый этап»",
+}
 PLAN_RU = {"crew": "Бригада", "company": "Компания", "pro": "Про"}
 CURRENCY_SIGN = {"RUB": "₽", "KZT": "₸", "UZS": "сум", "AED": "AED", "USD": "$", "EUR": "€"}
 
@@ -79,6 +92,10 @@ class TariffOut(BaseModel):
     min_price: Decimal
     visits: int
     cameras: int
+    base_price: Decimal
+    included_m2: Decimal
+    monthly_price: Decimal | None
+    enabled: bool
 
 
 class CountryOut(BaseModel):
@@ -93,6 +110,7 @@ class CountryOut(BaseModel):
     tariffs: list[TariffOut]
     crm: dict[str, Decimal]
     crm_trial_days: int
+    inspector: T.InspectorIn | None
 
 
 class TariffsOut(BaseModel):
@@ -126,6 +144,7 @@ class ChargeOut(BaseModel):
     currency: str
     purpose: str
     period: int
+    visits: int | None = None
     pay_url: str | None
     expires_at: datetime | None
     paid_at: datetime | None
@@ -185,6 +204,10 @@ class SupervisionIn(BaseModel):
     accept_offer: bool
 
 
+class VisitsIn(BaseModel):
+    pack: T.InspectorPack
+
+
 class CrmIn(BaseModel):
     plan: T.CrmPlan
     country: str | None = Field(default=None, min_length=2, max_length=2)
@@ -228,9 +251,11 @@ def _country_out(code: str, c: T.CountryIn) -> CountryOut:
         tariffs=[
             TariffOut(code=k, **c.tariffs[k].model_dump())  # type: ignore[index]
             for k in T.TARIFFS
+            if k in c.tariffs
         ],
         crm=c.crm.model_dump(),
         crm_trial_days=c.crm_trial_days,
+        inspector=c.inspector,
     )
 
 
@@ -408,6 +433,7 @@ def charge_out(c: PlatformCharge) -> ChargeOut:
         currency=c.currency,
         purpose=c.purpose,
         period=c.period,
+        visits=c.visits,
         pay_url=c.pay_url if c.status == "pending" else None,
         expires_at=c.expires_at,
         paid_at=c.paid_at,
@@ -450,6 +476,16 @@ async def included_visit_left(db: DbSession, obj: RepairObject) -> bool:
     if plan is None or plan.status not in ("active", "paid"):
         return False
     return await visits_used(db, obj.id) < plan.visits_included
+
+
+async def stop_points_apply(db: DbSession, obj: RepairObject) -> bool:
+    """Ждут ли стоп-точки проверку инспектора платформы. В тарифах сервиса без выездов
+    («Контроль», «Проект + Контроль», «Свой объект») этап принимает заказчик сам, а приёмщика
+    заказывает по желанию."""
+    if obj.work_model != "nadzor":
+        return True
+    plan = await _plan(db, obj.id)
+    return plan is None or plan.tariff not in T.SELF_ACCEPT_TARIFFS
 
 
 def stage_signal(st: StageStatus) -> str:
@@ -593,7 +629,13 @@ async def choose_supervision(
     from app.models import SupervisionPlan
 
     access = await load_object(db, current, object_id, lock=True)
-    if not access.is_customer:
+    builder = body.tariff in T.BUILDER_TARIFFS
+    if builder:
+        if OrgRole.contractor_admin not in access.contractor_roles:
+            raise Problem(403, "forbidden", "«Свой объект» подключает руководитель подрядчика")
+        if body.billing != "once":
+            raise Problem(422, "billing-once", "«Свой объект» оплачивается один раз")
+    elif not access.is_customer:
         raise Problem(403, "forbidden", "Тариф надзора выбирает заказчик")
     obj = access.obj
     if obj.work_model != "nadzor":
@@ -604,6 +646,9 @@ async def choose_supervision(
         raise Problem(422, "offer-not-accepted", "Примите условия оферты на надзор")
     cfg = await T.load_config(db)
     country = _active_country(cfg, body.country)
+    tariff_cfg = cfg.countries[country].tariffs.get(body.tariff)  # type: ignore[call-overload]
+    if tariff_cfg is None or not tariff_cfg.enabled:
+        raise Problem(409, "tariff-not-available", "Этот тариф сейчас недоступен")
     area = body.area_m2 or obj.area_m2
     if not area:
         raise Problem(422, "area-required", "Укажите площадь квартиры: цена надзора за м²")
@@ -670,6 +715,7 @@ async def _open_charge(
     vat_pct: float,
     period: int,
     payer: User,
+    visits: int | None = None,
     **link: uuid.UUID,
 ) -> PlatformCharge:
     """Счёт на оплату услуги платформы. Повторное нажатие отдаёт тот же живой счёт."""
@@ -681,6 +727,7 @@ async def _open_charge(
             select(PlatformCharge)
             .where(
                 getattr(PlatformCharge, column) == value,
+                PlatformCharge.kind == kind,
                 PlatformCharge.status == "pending",
                 PlatformCharge.period == period,
             )
@@ -704,6 +751,7 @@ async def _open_charge(
         currency=currency,
         purpose=purpose[:300],
         period=period,
+        visits=visits,
         status="pending",
         **link,
     )
@@ -731,9 +779,12 @@ async def pay_supervision(
     object_id: uuid.UUID, current: Auth, request: Request, db: DbSession
 ) -> ChargeOut:
     access = await load_object(db, current, object_id, lock=True)
-    if not access.is_customer:
-        raise Problem(403, "forbidden", "Надзор оплачивает заказчик")
     plan = await _plan(db, object_id, lock=True)
+    if plan is not None and plan.tariff in T.BUILDER_TARIFFS:
+        if OrgRole.contractor_admin not in access.contractor_roles:
+            raise Problem(403, "forbidden", "«Свой объект» оплачивает руководитель подрядчика")
+    elif not access.is_customer:
+        raise Problem(403, "forbidden", "Надзор оплачивает заказчик")
     if plan is None:
         raise Problem(409, "no-plan", "Сначала выберите тариф надзора")
     left = plan.total_minor - plan.paid_minor
@@ -750,7 +801,11 @@ async def pay_supervision(
     period = plan.paid_minor // plan.installment_minor + 1
     cfg = await T.load_config(db)
     vat = float(cfg.countries[plan.country].vat_pct) if plan.country in cfg.countries else 0.0
-    name = f"Надзор за ремонтом, тариф «{TARIFF_RU[plan.tariff]}»"
+    name = (
+        f"Сервис ремонта, тариф «{TARIFF_RU[plan.tariff]}»"
+        if plan.tariff in T.SELF_ACCEPT_TARIFFS
+        else f"Надзор за ремонтом, тариф «{TARIFF_RU[plan.tariff]}»"
+    )
     if plan.billing == "monthly":
         name += f", платёж {period} из {plan.months}"
     charge = await _open_charge(
@@ -774,6 +829,59 @@ async def pay_supervision(
         actor_id=current.id,
         ip=client_ip(request),
         new={"kind": "supervision", "amount_minor": amount, "currency": plan.currency},
+    )
+    await db.commit()
+    return charge_out(charge)
+
+
+@router.post(
+    "/objects/{object_id}/supervision/visits",
+    response_model=ChargeOut,
+    status_code=201,
+    summary="Оплатить выезды приёмщика",
+)
+async def pay_visits(
+    object_id: uuid.UUID, body: VisitsIn, current: Auth, request: Request, db: DbSession
+) -> ChargeOut:
+    """Наш приёмщик по желанию заказчика: разовая приёмка или пакет. После оплаты выезды
+    добавляются к объекту, и заказ «Умной приёмки» идёт в счёт оплаченных выездов."""
+    access = await load_object(db, current, object_id, lock=True)
+    if not access.is_customer:
+        raise Problem(403, "forbidden", "Приёмщика заказывает заказчик")
+    plan = await _plan(db, object_id, lock=True)
+    if plan is None or plan.status not in ("active", "paid"):
+        raise Problem(409, "supervision-not-paid", "Сначала оплатите тариф")
+    if plan.currency != "RUB" and get_bank().name == "tbank":
+        raise Problem(409, "currency-not-supported", "Оплата в этой валюте пока не подключена")
+    cfg = await T.load_config(db)
+    country = cfg.countries.get(plan.country)
+    if country is None or country.inspector is None:
+        raise Problem(409, "inspector-not-available", "Приёмщик в этой стране пока недоступен")
+    n = T.pack_visits(country.inspector, body.pack)
+    amount = T.to_minor(getattr(country.inspector, body.pack), plan.currency)
+    name = f"{PACK_RU[body.pack]}: выездов приёмщика {n}"
+    charge = await _open_charge(
+        db,
+        kind="visits",
+        amount_minor=amount,
+        currency=plan.currency,
+        purpose=f"{name}. {access.obj.address_text}",
+        item_name=name,
+        vat_pct=float(country.vat_pct),
+        period=1,
+        payer=current.user,
+        visits=n,
+        supervision_id=plan.id,
+        object_id=access.obj.id,
+    )
+    audit(
+        db,
+        entity_type="platform_charge",
+        entity_id=charge.id,
+        action="charge.created",
+        actor_id=current.id,
+        ip=client_ip(request),
+        new={"kind": "visits", "pack": body.pack, "amount_minor": amount, "visits": n},
     )
     await db.commit()
     return charge_out(charge)
@@ -817,7 +925,7 @@ async def open_stage(
             409,
             "supervision-not-paid",
             "Надзор не оплачен",
-            "Этапы открываются после оплаты надзора: без него эксперт не принимает работы.",
+            "Этапы открываются после оплаты тарифа.",
         )
     if stage.status != StageStatus.planned:
         raise Problem(409, "stage-open", "Этап уже открыт")
@@ -1082,7 +1190,22 @@ async def apply_charge_event(db: DbSession, event: BankEvent) -> PlatformCharge 
     if event.status == "held" and charge.status in ("pending", "failed"):
         charge.status = "paid"
         charge.paid_at = utcnow()
-        if charge.supervision_id:
+        if charge.kind == "visits" and charge.supervision_id:
+            plan = await db.get(SupervisionPlan, charge.supervision_id, with_for_update=True)
+            assert plan is not None
+            plan.visits_included += charge.visits or 0
+            obj = await db.get(RepairObject, plan.object_id)
+            if obj is not None:
+                staff = await notes.platform_staff_ids(db, [OrgRole.platform_admin])
+                notes.notify(
+                    db,
+                    staff,
+                    "nadzor_paid",
+                    amount=money_text(charge.amount_minor, charge.currency),
+                    address=obj.address_text,
+                    url=notes.url(f"/objects/{obj.id}#services"),
+                )
+        elif charge.supervision_id:
             plan = await db.get(SupervisionPlan, charge.supervision_id, with_for_update=True)
             assert plan is not None
             plan.paid_minor += charge.amount_minor
@@ -1124,7 +1247,11 @@ async def apply_charge_event(db: DbSession, event: BankEvent) -> PlatformCharge 
         charge.status = "failed"
     elif event.status == "refunded" and charge.status == "paid":
         charge.status = "refunded"
-        if charge.supervision_id:
+        if charge.kind == "visits" and charge.supervision_id:
+            plan = await db.get(SupervisionPlan, charge.supervision_id, with_for_update=True)
+            if plan is not None:
+                plan.visits_included = max(0, plan.visits_included - (charge.visits or 0))
+        elif charge.supervision_id:
             plan = await db.get(SupervisionPlan, charge.supervision_id, with_for_update=True)
             if plan is not None:
                 plan.paid_minor = max(0, plan.paid_minor - charge.amount_minor)
