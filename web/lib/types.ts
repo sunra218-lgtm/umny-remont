@@ -585,6 +585,7 @@ export type ContractorCard = {
   cover_url: string | null;
   vip?: boolean;
   works_count?: number;
+  price_m2_kop?: number | null;
 };
 
 export type ContractorKind = "company" | "brigade" | "master" | "architect" | "engineer" | "specialist";
