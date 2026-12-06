@@ -5,6 +5,8 @@ import { DEFAULT_BRAND } from "@/data/brands";
 import { AuthProvider } from "@/lib/auth";
 import { BrandSync, brandBootScript } from "@/lib/brand";
 
+import { RefCapture } from "./ref-capture";
+
 // Шрифты всех пяти фирменных стилей лежат на нашем сервере; браузер скачивает только шрифт включённого стиля.
 import "@fontsource/commissioner/200.css";
 import "@fontsource/commissioner/300.css";
@@ -45,6 +47,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <AuthProvider>{children}</AuthProvider>
         <BrandSync />
+        <RefCapture />
       </body>
     </html>
   );

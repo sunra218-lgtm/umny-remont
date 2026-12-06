@@ -143,6 +143,14 @@ async def test_control_flow_without_inspector(  # type: ignore[no-untyped-def]
 
 async def test_builder_pays_own_object(client: AsyncClient, admin: dict[str, str]) -> None:
     w = await build_world(client, admin)
+    # Акция «первый объект бесплатно» проверяется в test_partners; здесь её выключаем.
+    cfg = (await client.get("/api/v1/admin/partners/config", headers=admin)).json()
+    r = await client.put(
+        "/api/v1/admin/partners/config",
+        json={**cfg, "builder_first_free": False},
+        headers={**admin, **idem()},
+    )
+    assert r.status_code == 200, r.text
     oid = await _nadzor(client, w)
     own = {"tariff": "builder", "accept_offer": True}
     assert (

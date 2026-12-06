@@ -21,6 +21,7 @@ from app.modules.auth.schemas import (
     TokenOut,
 )
 from app.modules.auth.sms import get_sms_sender
+from app.modules.partners import service as partners
 from app.modules.site.router import require_intake
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -98,6 +99,18 @@ async def verify_otp(
             ip=ip,
             new={"phone": user.phone},
         )
+    if created and body.ref_code:
+        try:
+            await partners.bind(
+                db,
+                user,
+                body.ref_code,
+                source="link",
+                ip=ip,
+                utm={k[:30]: v[:100] for k, v in (body.utm or {}).items()},
+            )
+        except partners.BindRefused:
+            pass  # неверный или чужой код не мешает войти
     if needs_consent:
         service.grant_consent(db, user.id, ConsentType.pd_processing, ip)
     if body.accept_marketing and not await service.has_active_consent(

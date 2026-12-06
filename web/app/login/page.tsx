@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatPhone } from "@/lib/format";
+import { forgetRef, readRef } from "@/lib/ref";
 
 import { ErrorNote, Header } from "../components";
 
@@ -62,10 +63,20 @@ export default function LoginPage() {
     setError(null);
     setBusy(true);
     try {
+      const ref = readRef();
       const data = await api<Tokens>("/auth/otp/verify", {
         method: "POST",
-        body: { phone: sent.phone, code, accept_pd_processing: consent, accept_marketing: marketing },
+        body: {
+          phone: sent.phone,
+          code,
+          accept_pd_processing: consent,
+          accept_marketing: marketing,
+          ref_code: ref?.code ?? null,
+          utm: ref?.utm ?? null,
+        },
       });
+      // Код партнёра нужен только при первой регистрации.
+      if (ref) forgetRef();
       await signIn(data.access_token);
     } catch (err) {
       setError(errorText(err));

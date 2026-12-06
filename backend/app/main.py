@@ -40,6 +40,7 @@ from app.modules.nadzor.router import router as nadzor_router
 from app.modules.objects.crew import router as crew_router
 from app.modules.objects.router import router as objects_router
 from app.modules.orgs.router import router as orgs_router
+from app.modules.partners.router import router as partners_router
 from app.modules.payments.router import router as payments_router
 from app.modules.procurement.router import router as procurement_router
 from app.modules.services.router import router as services_router
@@ -80,6 +81,7 @@ def create_app() -> FastAPI:
     api.include_router(auth_router)
     api.include_router(links_router)
     api.include_router(me_router)
+    api.include_router(partners_router)
     api.include_router(orgs_router)
     api.include_router(admin_router)
     api.include_router(kpi_router)

@@ -40,6 +40,7 @@ from app.models.money_flow import (
     Signature,
 )
 from app.models.nadzor import CrmSubscription, PlatformCharge, SupervisionPlan
+from app.models.partners import Partner, PartnerPayout, PartnerReferral, PartnerReward
 from app.models.promo import PromoVideo
 from app.models.site import SiteSetting
 from app.models.soul import (
@@ -66,6 +67,10 @@ from app.models.work import (
 )
 
 __all__ = [
+    "Partner",
+    "PartnerPayout",
+    "PartnerReferral",
+    "PartnerReward",
     "SiteSetting",
     "PromoVideo",
     "CrmSubscription",

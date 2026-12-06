@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { site } from "@/data/site";
@@ -104,6 +105,16 @@ export default function CabinetPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="card">
+        <h2>Партнёрская программа</h2>
+        <p className="muted">
+          Советуете moonra клиентам? Получайте процент от их оплат сервиса. Если вас пригласил партнёр, его код тоже вводится там.
+        </p>
+        <Link href="/partner" className="button secondary">
+          Открыть кабинет партнёра
+        </Link>
       </section>
 
       <section className="card">
