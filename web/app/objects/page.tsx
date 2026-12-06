@@ -6,11 +6,12 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, errorText } from "@/lib/api";
 import { useRequireAuth } from "@/lib/auth";
 import { formatDate, OBJECT_STATUS_LABELS, personName } from "@/lib/format";
-import type { Page, RepairObject } from "@/lib/types";
+import type { ModulePreset, Page, RepairObject } from "@/lib/types";
 
 import { ErrorNote, Loading, Shell } from "../components";
 import { CrewOnboarding } from "../crew";
 import { WorkModelPicker } from "../nadzor";
+import { PresetBadge, PresetPicker } from "../modules";
 
 export default function ObjectsPage() {
   const { me, loading } = useRequireAuth();
@@ -20,6 +21,8 @@ export default function ObjectsPage() {
   const [area, setArea] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [workModel, setWorkModel] = useState<"turnkey" | "nadzor">("turnkey");
+  // Пусто — набор подскажет партнёр, который привёл заказчика, иначе «всё делает сервис».
+  const [preset, setPreset] = useState<ModulePreset | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -47,6 +50,7 @@ export default function ObjectsPage() {
           address_text: address,
           area_m2: area ? area.replace(",", ".") : null,
           work_model: workModel,
+          preset,
           customer_phone: me?.is_platform_admin && customerPhone ? customerPhone : null,
         },
       });
@@ -78,6 +82,7 @@ export default function ObjectsPage() {
               <input id="area" inputMode="decimal" value={area} onChange={(e) => setArea(e.target.value)} placeholder="54,3" />
             </div>
             <WorkModelPicker value={workModel} onChange={setWorkModel} />
+            <PresetPicker value={preset ?? "customer"} onChange={setPreset} />
             {me.is_platform_admin && (
               <div>
                 <label htmlFor="cphone">Телефон заказчика</label>
@@ -133,6 +138,7 @@ export default function ObjectsPage() {
                   {isStaff && o.customer ? `Заказчик: ${personName(o.customer)} · ` : ""}
                   {o.contractor_name ?? "Подрядчик не назначен"} · добавлен {formatDate(o.created_at)}
                   {o.work_model === "nadzor" && <span className="badge">Надзор</span>}
+                  <PresetBadge obj={o} />
                 </div>
               </Link>
             </li>

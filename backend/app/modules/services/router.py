@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.deps import Auth, CurrentUser, DbSession, client_ip
 from app.core.problems import Problem
 from app.core.security import utcnow
+from app.domain import modules
 from app.domain.statuses import ensure_transition
 from app.models import Organization, OrgMember, RepairObject, ServiceOrder, User
 from app.models.enums import (
@@ -130,6 +131,7 @@ async def create_service_order(
     obj = access.obj
     if obj.status in {ObjectStatus.cancelled, ObjectStatus.completed}:
         raise Problem(409, "object-closed", "Объект закрыт")
+    modules.require(obj, "inspector")
     if body.type == ServiceOrderType.survey and obj.status not in {
         ObjectStatus.draft,
         ObjectStatus.survey,

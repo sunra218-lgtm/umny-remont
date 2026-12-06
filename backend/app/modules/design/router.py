@@ -22,6 +22,7 @@ from app.core.ids import uuid7
 from app.core.problems import Problem
 from app.core.security import utcnow
 from app.core.storage import get_storage, signed_file_url
+from app.domain import modules
 from app.domain.design import ROOM_SLOTS, ROOM_TYPES, SECURITY_KEYS, SLOTS, STYLE_KEYS, STYLES
 from app.models import DesignMaterial, DesignProject, DesignRender, Organization, StoreFeed
 from app.models.enums import OrgRole
@@ -377,6 +378,7 @@ async def _editable(
     access = await load_object(db, current, object_id, lock=True)
     if not _can_edit(access):
         raise Problem(403, "forbidden", "Дизайн-проект ведут заказчик и дизайнер")
+    modules.require(access.obj, "design")
     p = await _project(db, object_id)
     if p is None:
         raise Problem(404, "not-found", "Сначала выберите стиль")
@@ -413,6 +415,7 @@ async def put_style(
     access = await load_object(db, current, object_id, lock=True)
     if not _can_edit(access):
         raise Problem(403, "forbidden", "Дизайн-проект ведут заказчик и дизайнер")
+    modules.require(access.obj, "design")
     p = await _project(db, object_id)
     if p is not None:
         _check_open(p, access)
