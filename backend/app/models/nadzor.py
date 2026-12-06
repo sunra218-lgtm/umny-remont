@@ -49,6 +49,8 @@ class SupervisionPlan(UUIDPk, Timestamps, Base):
     offer_version: Mapped[str] = mapped_column(String(20), nullable=False)
     offer_accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     offer_accepted_ip: Mapped[str | None] = mapped_column(INET)
+    # Акция, по которой тариф бесплатный: builder_first — первый объект строителя.
+    promo: Mapped[str | None] = mapped_column(String(20))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
 
 

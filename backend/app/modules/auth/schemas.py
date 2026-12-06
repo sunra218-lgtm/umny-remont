@@ -28,6 +28,9 @@ class OtpVerifyIn(PhoneIn):
     code: str = Field(pattern=r"^\d{6}$")
     accept_pd_processing: bool = False
     accept_marketing: bool = False
+    # Код партнёра из ссылки /r/<код> или ?ref=<код>: привязывается только к новому клиенту.
+    ref_code: str | None = Field(default=None, max_length=30)
+    utm: dict[str, str] | None = Field(default=None, max_length=10)
 
 
 class RefreshIn(BaseModel):

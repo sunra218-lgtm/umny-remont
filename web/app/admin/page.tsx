@@ -15,8 +15,9 @@ import { BrandTab } from "./brand-tab";
 import { IntakeSwitch } from "./intake-switch";
 import { FactoryTab } from "./factory-tab";
 import { NadzorTab } from "./nadzor-tab";
+import { PartnersTab } from "./partners-tab";
 
-type Tab = "pilot" | "nadzor" | "brand" | "ai" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "nadzor" | "partners" | "brand" | "ai" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -31,6 +32,7 @@ export default function AdminPage() {
           [
             ["pilot", "Пилот"],
             ["nadzor", "Надзор и CRM"],
+            ["partners", "Партнёры"],
             ["brand", "Фирменный стиль"],
             ["ai", "Нейросети"],
             ["factory", "Контент-завод"],
@@ -50,6 +52,7 @@ export default function AdminPage() {
       </div>
       {tab === "pilot" && <PilotTab />}
       {tab === "nadzor" && <NadzorTab />}
+      {tab === "partners" && <PartnersTab />}
       {tab === "brand" && <BrandTab />}
       {tab === "ai" && <AiTab />}
       {tab === "factory" && <FactoryTab />}

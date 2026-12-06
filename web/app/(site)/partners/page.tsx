@@ -6,6 +6,7 @@ import { ClientMobileBar, ScrollButton } from "../_ui/client-parts";
 import { Icon } from "../_ui/icons";
 import { LeadForm } from "../_ui/lead-form";
 import { PartnerTabs } from "../_ui/partner-tabs";
+import { ReferralTerms } from "../_ui/referral-terms";
 
 export const metadata: Metadata = {
   title: `Партнёрам — ${site.brand}`,
@@ -39,12 +40,14 @@ export default function PartnersPage() {
             <ScrollButton to="zayavka" className="btn btn-gold" cta="partners-hero-lead">
               Стать партнёром
             </ScrollButton>
-            <ScrollButton to="types" className="btn btn-ghost" cta="partners-hero-types">
-              Направления
+            <ScrollButton to="referral" className="btn btn-ghost" cta="partners-hero-referral">
+              Привести клиента
             </ScrollButton>
           </div>
         </div>
       </section>
+
+      <ReferralTerms />
 
       <section className="block light">
         <div className="wrap">

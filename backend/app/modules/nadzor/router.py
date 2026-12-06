@@ -45,6 +45,7 @@ from app.models.enums import (
 )
 from app.modules.nadzor import tariffs as T
 from app.modules.notifications import service as notes
+from app.modules.partners import service as partners
 from app.modules.payments.bank import BankEvent, ChargeItem, get_bank
 
 router = APIRouter(tags=["nadzor"])
@@ -184,6 +185,8 @@ class SupervisionOut(BaseModel):
     offer_accepted_at: datetime
     next_payment_minor: int | None
     charges: list[ChargeOut]
+    # builder_first — «Свой объект» бесплатно по акции для строителей.
+    promo: str | None = None
 
 
 class ObjectSupervisionOut(BaseModel):
@@ -531,6 +534,7 @@ async def _state(db: DbSession, obj: RepairObject) -> ObjectSupervisionOut:
             offer_accepted_at=plan.offer_accepted_at,
             next_payment_minor=min(left, plan.installment_minor) if left > 0 else None,
             charges=[charge_out(c) for c in charges],
+            promo=plan.promo,
         )
     stages = (
         await db.execute(
@@ -684,6 +688,13 @@ async def choose_supervision(
     plan.offer_version = T.SUPERVISION_OFFER_VERSION
     plan.offer_accepted_at = utcnow()
     plan.offer_accepted_ip = client_ip(request)
+    plan.promo = None
+    if builder and await partners.builder_promo_available(db, obj.contractor_org_id, obj.id):
+        # Акция: первый «Свой объект» строителя бесплатно. Счёт не нужен, тариф сразу действует.
+        plan.promo = partners.BUILDER_PROMO
+        plan.total_minor = 0
+        plan.installment_minor = 0
+        plan.status = "paid"
     await db.flush()
     audit(
         db,
@@ -698,6 +709,7 @@ async def choose_supervision(
             "country": q.country,
             "total_minor": q.total_minor,
             "offer_version": T.SUPERVISION_OFFER_VERSION,
+            "promo": plan.promo,
         },
     )
     await db.commit()
@@ -1234,6 +1246,8 @@ async def apply_charge_event(db: DbSession, event: BankEvent) -> PlatformCharge 
                 until=sub.paid_until.astimezone(notes.MSK).strftime("%d.%m.%Y"),
                 url=notes.url("/cabinet#crm"),
             )
+        # Партнёрская программа: процент тому, кто привёл клиента (только с услуг платформы).
+        await partners.accrue(db, charge)
         audit(
             db,
             entity_type="platform_charge",
@@ -1247,6 +1261,7 @@ async def apply_charge_event(db: DbSession, event: BankEvent) -> PlatformCharge 
         charge.status = "failed"
     elif event.status == "refunded" and charge.status == "paid":
         charge.status = "refunded"
+        await partners.reverse(db, charge, "Клиенту вернули оплату")
         if charge.kind == "visits" and charge.supervision_id:
             plan = await db.get(SupervisionPlan, charge.supervision_id, with_for_update=True)
             if plan is not None:
