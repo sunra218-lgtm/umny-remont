@@ -4,9 +4,9 @@
 #
 # Что делает (только внутри ~/ai-video-studio и compose-проекта ai_video_studio):
 #   1) бэкап баз завода и выгрузка текущих процессов n8n в ~/ai-video-studio/backups;
-#   2) таблицы и настройки moonra (sql/30_moonra.sql) и контент-план (sql/31_*.sql);
+#   2) таблицы и настройки moonra (sql/30_moonra.sql), описание и контент-план (sql/31_*.sql … 39_*.sql);
 #   3) отпечаток ключа платформы в settings.platform_key_sha256;
-#   4) импорт процессов P2, P4, P5, P1 и их публикация; перезапуск только контейнера n8n.
+#   4) импорт процессов P2, P4, P5, P1, P6 и их публикация; перезапуск только контейнера n8n.
 # Не трогает: /opt/menuxa, чужие контейнеры, nginx, systemd, cron, ufw. Без sudo и без prune.
 set -euo pipefail
 
@@ -35,7 +35,7 @@ echo "  процессы до установки: backups/workflows-before-moonr
 
 echo "2/5 Таблицы и контент-план"
 psql_studio < "$PACK/sql/30_moonra.sql"
-for f in "$PACK"/sql/31_*.sql; do psql_studio < "$f"; done
+for f in "$PACK"/sql/3[1-9]_*.sql; do psql_studio < "$f"; done
 
 if [ -n "$HASH" ]; then
   echo "3/5 Ключ платформы"
@@ -48,7 +48,7 @@ echo "4/5 Процессы n8n"
 dc exec -T n8n sh -c 'cat > /tmp/moonra_workflows.json' < "$PACK/n8n/moonra_workflows.json"
 n8n import:workflow --input=/tmp/moonra_workflows.json
 # Сначала вызываемые, потом вызывающие.
-for id in p2studiovideo001 p4moonrascript01 p5moonraapi0001 p1studiodaily001; do
+for id in p2studiovideo001 p4moonrascript01 p5moonraapi0001 p1studiodaily001 p6moonrapublish1; do
   n8n publish:workflow --id="$id"
 done
 

@@ -10,6 +10,7 @@ P2 Ролик: умеет брать готовые кадры (картинки
    ролики заказчиков по дизайну принимаются сразу (настройка platform_design_auto_approve).
 P4 Сценарий для заказа платформы: бриф → сценарий (OpenRouter, через стоп-кран) → P2.
 P5 API для платформы: POST /webhook/moonra/jobs — заказ, GET /webhook/moonra/jobs?id= — статус.
+P6 Публикация: каждые 10 минут выкладывает принятые ролики контент-плана в их время в Telegram, VK, YouTube, Instagram.
 """
 
 import copy
@@ -163,7 +164,7 @@ def p1(base: dict) -> dict:
         "SELECT setting_num('videos_per_day')::int AS n,"
         " (SELECT COALESCE(json_agg(title),'[]') FROM (SELECT title FROM projects ORDER BY created_at DESC LIMIT 60) t) AS recent,"
         " to_char(NOW() AT TIME ZONE 'Europe/Moscow','YYYY-MM-DD\"T\"HH24MI') AS run,"
-        " (SELECT COALESCE(json_agg(row_to_json(pl) ORDER BY pl.slot),'[]') FROM (SELECT id, slot, rubric, goal, title, hook, cta, cta_code, language"
+        " (SELECT COALESCE(json_agg(row_to_json(pl) ORDER BY pl.slot),'[]') FROM (SELECT id, slot, rubric, goal, title, hook, cta, cta_code, language, audience, plot, voiceover"
         "   FROM moonra_plan WHERE plan_date = (NOW() AT TIME ZONE 'Europe/Moscow')::date AND project_id IS NULL ORDER BY slot) pl) AS plan,"
         " (SELECT value FROM settings WHERE key='moonra_brand') AS brand,"
         " COALESCE((SELECT value FROM settings WHERE key='moonra_utm_campaign'),'moonra') AS utm"
@@ -183,8 +184,8 @@ def p1(base: dict) -> dict:
         + RULES
         + "\\n\\nВерни ТОЛЬКО JSON {\"videos\":[...]} ровно с N объектами. Каждый: {\"plan_id\": id строки плана или null, \"title\": заголовок до 60 символов, \"caption\": подпись к публикации 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": закадровый текст 40-55 слов (~20 секунд), живой, без эмодзи и хештегов, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, vertical 9:16, photorealistic, natural light, no text, no people faces; все 4 сцены в одном стиле одной квартиры, \"motion_prompt\": английский короткий промпт плавного движения камеры} }.`;\n"
         "let user='N = '+a.n+'.';\n"
-        "if(plan.length){user+='\\n\\nПервые '+plan.length+' ролика — строго по строкам контент-плана, в том же порядке. Для каждого: plan_id = id строки; тема = title; первая фраза narration = hook дословно или очень близко; последняя фраза narration = cta дословно; caption начинается с cta. Язык ролика = language. Рубрика и цель подсказывают тон: Клиенты — спокойствие и контроль, Партнёры — честный договор и поток заказов.\\nСтроки плана: '+JSON.stringify(plan.map(p=>({id:p.id,rubric:p.rubric,goal:p.goal,title:p.title,hook:p.hook,cta:p.cta,language:p.language})));}\n"
-        "if(a.n>plan.length){user+='\\n\\nОстальные '+(a.n-plan.length)+' — свободные темы на русском (plan_id = null): советы, ошибки ремонта, до/после, материалы, планировка, бюджетные решения. Последняя фраза: «Рассчитайте ремонт за 2 минуты на moonra.pro». Недавние темы (не повторять): '+JSON.stringify(a.recent);}\n"
+        "if(plan.length){user+='\\n\\nПервые '+plan.length+' ролика — строго по строкам контент-плана, в том же порядке. Для каждого: plan_id = id строки; тема = title; первая фраза narration = hook дословно или очень близко; последняя фраза narration = cta дословно; caption начинается с cta. Язык ролика = language. Рубрика и аудитория подсказывают тон: заказчики — спокойствие и контроль, строители — бесплатные инструменты и защита актом, риэлторы — польза для показов и вознаграждение, приёмщики — работа на выездах. Если в строке есть plot (кадры через «/») — 4 сцены строго по нему, без лиц людей. Если есть voiceover — это основа narration: сохрани смысл и факты, сократи до 40-55 слов, не добавляй новых обещаний и цифр.\\nСтроки плана: '+JSON.stringify(plan.map(p=>({id:p.id,rubric:p.rubric,goal:p.goal,audience:p.audience,title:p.title,hook:p.hook,plot:p.plot,voiceover:p.voiceover,cta:p.cta,language:p.language})));}\n"
+        "if(a.n>plan.length){user+='\\n\\nОстальные '+(a.n-plan.length)+' — свободные темы на русском (plan_id = null): советы, ошибки ремонта, до/после, материалы, планировка, бюджетные решения. Последняя фраза: «Рассчитайте ремонт бесплатно на moonra.pro». Недавние темы (не повторять): '+JSON.stringify(a.recent);}\n"
         f"return [{{json:{{llm_body:{{model:'{LLM_MODEL}',response_format:{{type:'json_object'}},messages:[{{role:'system',content:sys}},{{role:'user',content:user}}]}}}}}}];",
         [1650, -200],
     )
@@ -206,7 +207,7 @@ def p1(base: dict) -> dict:
         "const ok=v.filter(x=>x&&x.title&&x.narration&&Array.isArray(x.scenes)&&x.scenes.length>=4);\n"
         "if(!ok.length) throw new Error('LLM не вернул валидных сценариев');\n"
         "const used=new Set();\n"
-        "const pathFor=(p)=>p.cta_code==='P1'?'builders/':(p.cta_code==='P2'?'partners/':'');\n"
+        "const pathFor=(p)=>p.cta_code==='P1'?'builders/':(['P2','P3'].includes(p.cta_code)?'partners/':'');\n"
         "const rows=ok.map(x=>{let p=byId[parseInt(x.plan_id)]; if(p&&used.has(p.id)) p=null; if(p) used.add(p.id);\n"
         " const lang=p?(p.language||'ru'):'ru';\n"
         " const brief=p?{plan_id:p.id, slot:p.slot, rubric:p.rubric, goal:p.goal, cta:p.cta, link:'moonra.pro/'+pathFor(p)+'?utm_source={площадка}&utm_medium=social&utm_campaign='+a.utm}:null;\n"
@@ -383,7 +384,7 @@ def p4() -> dict:
             + "'+fmt;\n"
             " user='Проект: '+JSON.stringify({style:b.style, rooms:b.rooms})+(b.images&&b.images.length?'. Будет '+b.images.length+' готовых картинок комнат, сцены строго в этом порядке: '+JSON.stringify(b.images.map(i=>i.room_type))+'. Для каждой сцены motion_prompt — плавный проход камеры по этой комнате; image_prompt всё равно напиши.':'');\n"
             "} else {\n"
-            " const who={clients:'заказчикам: ремонт под ключ с контролем и оплатой за принятое', builders:'бригадам и мастерам: заказы и честная оплата после приёмки', partners:'партнёрам: дизайнерам, экспертам, магазинам', app:'про приложение и личный кабинет moonra'}[b.audience]||'заказчикам';\n"
+            " const who={clients:'заказчикам: дизайн, смета, материалы, отчёты, акты и приёмщик; платят строителю напрямую после акта', builders:'строителям: бесплатные смета, отчёты и акты на объектах заказчика', partners:'партнёрам: риэлторам, приёмщикам, магазинам', app:'про приложение и личный кабинет moonra'}[b.audience]||'заказчикам';\n"
             " const cta={clients:'moonra.pro', builders:'moonra.pro/builders', partners:'moonra.pro/partners', app:'moonra.pro'}[b.audience]||'moonra.pro';\n"
             " sys='Ты сценарист рекламных '+vw+' роликов для бренда moonra.\\n\\nО moonra:\\n'+(p.brand||'')+'\\n\\n"
             + RULES.replace("'", "\\'")
@@ -588,9 +589,395 @@ def p5() -> dict:
     }
 
 
+# ---------------------------------------------------------------- P6
+# Автопубликация принятых роликов контент-плана в соцсети в их время (слот плана, МСК).
+# Ключи соцсетей — в таблице settings (вносит владелец в NocoDB), в репозитории их нет.
+
+IG_API = "https://graph.facebook.com/v23.0"
+ERR = {"onError": "continueErrorOutput"}
+
+
+def code_each(name: str, js: str, pos: list[int]) -> dict:
+    n = code(name, js, pos)
+    n["parameters"]["mode"] = "runOnceForEachItem"
+    return n
+
+
+def http(name: str, pos: list[int], url: str, method: str = "GET", **extra) -> dict:
+    params: dict = {"method": method, "url": url, "options": {"timeout": 300000}}
+    form = extra.pop("form", None)
+    if form:
+        params.update(
+            sendBody=True,
+            contentType="form-urlencoded",
+            bodyParameters={"parameters": [{"name": k, "value": v} for k, v in form]},
+        )
+    query = extra.pop("query", None)
+    if query:
+        params.update(sendQuery=True, queryParameters={"parameters": [{"name": k, "value": v} for k, v in query]})
+    headers = extra.pop("headers", None)
+    if headers:
+        params.update(sendHeaders=True, headerParameters={"parameters": [{"name": k, "value": v} for k, v in headers]})
+    if extra.pop("file", False):
+        params["options"]["response"] = {"response": {"responseFormat": "file", "outputPropertyName": "data"}}
+    if extra.pop("full", False):
+        params["options"]["response"] = {"response": {"fullResponse": True}}
+    params.update(extra)
+    return {
+        "parameters": params,
+        "name": name,
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": pos,
+        **ERR,
+    }
+
+
+QUEUE_SQL = """WITH cfg AS (
+  SELECT COALESCE(setting_num('publish_enabled'),0)=1 AS on_,
+         COALESCE(setting_num('publish_auto_approve'),0)=1 AS auto,
+         string_to_array(replace(COALESCE((SELECT value FROM settings WHERE key='publish_channels'),''),' ',''),',') AS ch
+), due AS (
+  SELECT p.id FROM projects p JOIN moonra_plan m ON m.project_id = p.id CROSS JOIN cfg
+  WHERE cfg.on_ AND p.final_video_url IS NOT NULL
+    AND (p.status = 'approved' OR (cfg.auto AND p.status = 'review'))
+    AND ((m.plan_date + m.slot::time) AT TIME ZONE 'Europe/Moscow') <= NOW()
+    AND GREATEST((m.plan_date + m.slot::time) AT TIME ZONE 'Europe/Moscow', p.approved_at) > NOW() - INTERVAL '12 hours'
+), ins AS (
+  INSERT INTO moonra_publications (project_id, channel, status)
+  SELECT due.id, c, 'working' FROM due CROSS JOIN cfg CROSS JOIN unnest(cfg.ch) c
+  WHERE c IN ('telegram','vk','youtube','instagram')
+  ON CONFLICT (project_id, channel) DO NOTHING
+  RETURNING id, project_id, channel, external_id, attempts
+), upd AS (
+  UPDATE moonra_publications u SET status = 'working', updated_at = NOW()
+  WHERE u.id IN (
+    SELECT x.id FROM moonra_publications x CROSS JOIN cfg
+    WHERE cfg.on_ AND x.channel = ANY(cfg.ch) AND x.attempts < 5
+      AND (x.status = 'pending'
+        OR (x.status = 'processing' AND x.updated_at < NOW() - INTERVAL '4 minutes')
+        OR (x.status = 'working' AND x.updated_at < NOW() - INTERVAL '40 minutes'))
+    ORDER BY x.id LIMIT 8)
+  RETURNING u.id, u.project_id, u.channel, u.external_id, u.attempts
+), w AS (SELECT * FROM ins UNION ALL SELECT * FROM upd)
+SELECT w.id AS pub_id, w.channel, w.external_id, w.attempts, p.title, p.caption, p.hashtags, p.final_video_url AS video, p.brief,
+  (SELECT json_object_agg(key, value) FROM settings WHERE key IN ('tg_channel_id','vk_group_id','vk_token','yt_client_id',
+     'yt_client_secret','yt_refresh_token','yt_privacy','ig_user_id','ig_token','moonra_utm_campaign')) AS s
+FROM w JOIN projects p ON p.id = w.project_id ORDER BY w.id"""
+
+PREPARE = r"""const j=$input.item.json; const s=(typeof j.s==='string'?JSON.parse(j.s):j.s)||{};
+const b=(typeof j.brief==='string'?JSON.parse(j.brief||'null'):j.brief)||{};
+const ch=j.channel; const src={telegram:'telegram',vk:'vk',youtube:'youtube',instagram:'instagram'}[ch]||ch;
+const link=b.link?'https://'+String(b.link).replace(/^https?:\/\//,'').replace('{площадка}',src):'https://moonra.pro';
+const title=String(j.title||'moonra').trim(); const cap=String(j.caption||'').trim(); const tags=String(j.hashtags||'').trim();
+const cut=(t,n)=>t.length>n?t.slice(0,n-1)+'…':t;
+let text, name=title;
+if(ch==='telegram') text=cut([cap,link,tags].filter(Boolean).join('\n\n'),1024);
+else if(ch==='vk') text=cut([cap,link,tags].filter(Boolean).join('\n\n'),5000);
+else if(ch==='youtube'){ name=cut(title,90)+' #Shorts'; text=cut([cap,link,tags,'#Shorts'].filter(Boolean).join('\n\n'),4900); }
+else text=cut([cap,'moonra.pro',tags].filter(Boolean).join('\n\n'),2200);
+const ytTags=tags.split(/\s+/).map(t=>t.replace(/^#/,'')).filter(Boolean).slice(0,15);
+const phase=ch==='instagram'&&j.external_id?'ig_check':(ch==='instagram'?'ig_new':ch);
+return {json:{pub_id:j.pub_id, channel:ch, phase, video:j.video, name, text, ytTags, container:j.external_id||null, s}};"""
+
+
+def p6() -> dict:
+    P = "$('Подготовка').item.json"
+    S = P + ".s"
+    switch_rules = []
+    for key in ["telegram", "vk", "youtube", "ig_new", "ig_check"]:
+        switch_rules.append(
+            {
+                "conditions": {
+                    "options": {"caseSensitive": True, "leftValue": "", "typeValidation": "strict"},
+                    "conditions": [
+                        {
+                            "id": key,
+                            "leftValue": "={{ $json.phase }}",
+                            "rightValue": key,
+                            "operator": {"type": "string", "operation": "equals"},
+                        }
+                    ],
+                    "combinator": "and",
+                },
+                "renameOutput": True,
+                "outputKey": key,
+            }
+        )
+    tg_send = {
+        "parameters": {
+            "operation": "sendVideo",
+            "chatId": "={{ " + S + ".tg_channel_id }}",
+            "file": "={{ " + P + ".video }}",
+            "additionalFields": {"caption": "={{ " + P + ".text }}"},
+        },
+        "name": "TG: отправить",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [880, -400],
+        "credentials": TG,
+        **ERR,
+    }
+    nodes = [
+        {
+            "parameters": {"rule": {"interval": [{"field": "minutes", "minutesInterval": 10}]}},
+            "name": "Каждые 10 минут",
+            "type": "n8n-nodes-base.scheduleTrigger",
+            "typeVersion": 1.2,
+            "position": [0, 0],
+        },
+        pg("Очередь", QUEUE_SQL, [220, 0]),
+        code_each("Подготовка", PREPARE, [440, 0]),
+        {
+            "parameters": {"rules": {"values": switch_rules}, "options": {}},
+            "name": "Соцсеть",
+            "type": "n8n-nodes-base.switch",
+            "typeVersion": 3.2,
+            "position": [660, 0],
+        },
+        # ---- Telegram (Дзен забирает посты из канала сам через @zen_sync_bot)
+        tg_send,
+        code_each(
+            "TG: итог",
+            "const m=$input.item.json.result||$input.item.json; const p=" + P + ";\n"
+            "const ch=String(p.s.tg_channel_id||'').replace(/^@/,'');\n"
+            "return {json:{pub_id:p.pub_id, external_id:String(m.message_id||''), url:/^[A-Za-z]/.test(ch)&&m.message_id?`https://t.me/${ch}/${m.message_id}`:null}};",
+            [1100, -400],
+        ),
+        # ---- VK: video.save с wallpost=1 сам публикует ролик на стене сообщества
+        http(
+            "VK: адрес загрузки",
+            [880, -200],
+            "https://api.vk.com/method/video.save",
+            "POST",
+            form=[
+                ("group_id", "={{ " + S + ".vk_group_id }}"),
+                ("name", "={{ " + P + ".name.slice(0,128) }}"),
+                ("description", "={{ " + P + ".text }}"),
+                ("wallpost", "1"),
+                ("access_token", "={{ " + S + ".vk_token }}"),
+                ("v", "5.199"),
+            ],
+        ),
+        {
+            **code_each(
+                "VK: проверка",
+                "const r=$input.item.json; if(r.error||!r.response||!r.response.upload_url) throw new Error('VK: '+JSON.stringify(r.error||r).slice(0,300));\n"
+                "return {json:r.response};",
+                [1100, -200],
+            ),
+            **ERR,
+        },
+        http("VK: скачать ролик", [1320, -200], "={{ " + P + ".video }}", file=True),
+        http(
+            "VK: загрузить",
+            [1540, -200],
+            "={{ $('VK: проверка').item.json.upload_url }}",
+            "POST",
+            sendBody=True,
+            contentType="multipart-form-data",
+            bodyParameters={"parameters": [{"parameterType": "formBinaryData", "name": "video_file", "inputDataFieldName": "data"}]},
+        ),
+        {
+            **code_each(
+                "VK: итог",
+                "const r=$input.item.json; const v=$('VK: проверка').item.json; if(r.error) throw new Error('VK upload: '+JSON.stringify(r.error).slice(0,300));\n"
+                "const owner=r.owner_id||v.owner_id, id=r.video_id||v.video_id;\n"
+                "return {json:{pub_id:" + P + ".pub_id, external_id:`${owner}_${id}`, url:`https://vk.com/video${owner}_${id}`}};",
+                [1760, -200],
+            ),
+            **ERR,
+        },
+        # ---- YouTube Shorts: токен → начало загрузки → файл
+        http(
+            "YT: токен",
+            [880, 0],
+            "https://oauth2.googleapis.com/token",
+            "POST",
+            form=[
+                ("client_id", "={{ " + S + ".yt_client_id }}"),
+                ("client_secret", "={{ " + S + ".yt_client_secret }}"),
+                ("refresh_token", "={{ " + S + ".yt_refresh_token }}"),
+                ("grant_type", "refresh_token"),
+            ],
+        ),
+        http(
+            "YT: начать загрузку",
+            [1100, 0],
+            "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+            "POST",
+            headers=[
+                ("Authorization", "=Bearer {{ $('YT: токен').item.json.access_token }}"),
+                ("X-Upload-Content-Type", "video/mp4"),
+            ],
+            full=True,
+            sendBody=True,
+            specifyBody="json",
+            jsonBody="={{ JSON.stringify({snippet:{title:" + P + ".name, description:" + P + ".text, tags:" + P + ".ytTags,"
+            " categoryId:'26', defaultLanguage:'ru', defaultAudioLanguage:'ru' }, status:{privacyStatus:(" + S + ".yt_privacy||'public'),"
+            " selfDeclaredMadeForKids:false } }) }}",
+        ),
+        http("YT: скачать ролик", [1320, 0], "={{ " + P + ".video }}", file=True),
+        http(
+            "YT: загрузить",
+            [1540, 0],
+            "={{ $('YT: начать загрузку').item.json.headers.location }}",
+            "PUT",
+            headers=[
+                ("Authorization", "=Bearer {{ $('YT: токен').item.json.access_token }}"),
+                ("Content-Type", "video/mp4"),
+            ],
+            sendBody=True,
+            contentType="binaryData",
+            inputDataFieldName="data",
+        ),
+        {
+            **code_each(
+                "YT: итог",
+                "const r=$input.item.json; if(!r.id) throw new Error('YouTube: '+JSON.stringify(r).slice(0,300));\n"
+                "return {json:{pub_id:" + P + ".pub_id, external_id:r.id, url:'https://youtube.com/shorts/'+r.id}};",
+                [1760, 0],
+            ),
+            **ERR,
+        },
+        # ---- Instagram Reels: контейнер → (через 10 минут) статус → публикация
+        http(
+            "IG: контейнер",
+            [880, 200],
+            "=" + IG_API + "/{{ " + S + ".ig_user_id }}/media",
+            "POST",
+            form=[
+                ("media_type", "REELS"),
+                ("video_url", "={{ " + P + ".video }}"),
+                ("caption", "={{ " + P + ".text }}"),
+                ("share_to_feed", "true"),
+                ("access_token", "={{ " + S + ".ig_token }}"),
+            ],
+        ),
+        {
+            **code_each(
+                "IG: ждать",
+                "const r=$input.item.json; if(!r.id) throw new Error('Instagram: '+JSON.stringify(r).slice(0,300));\n"
+                "return {json:{pub_id:" + P + ".pub_id, container:r.id}};",
+                [1100, 200],
+            ),
+            **ERR,
+        },
+        http(
+            "IG: статус",
+            [880, 400],
+            "=" + IG_API + "/{{ " + P + ".container }}",
+            query=[("fields", "status_code"), ("access_token", "={{ " + S + ".ig_token }}")],
+        ),
+        {
+            **code_each(
+                "IG: готов?",
+                "const st=$input.item.json.status_code; const p=" + P + ";\n"
+                "if(st==='ERROR'||st==='EXPIRED') throw new Error('Instagram: обработка ролика '+st);\n"
+                "return {json:{pub_id:p.pub_id, container:p.container, ready:st==='FINISHED'}};",
+                [1100, 400],
+            ),
+            **ERR,
+        },
+        if_true("Готов к публикации?", "={{ $json.ready }}", [1320, 400]),
+        http(
+            "IG: опубликовать",
+            [1540, 400],
+            "=" + IG_API + "/{{ " + S + ".ig_user_id }}/media_publish",
+            "POST",
+            form=[("creation_id", "={{ $json.container }}"), ("access_token", "={{ " + S + ".ig_token }}")],
+        ),
+        {
+            **code_each(
+                "IG: итог",
+                "const r=$input.item.json; if(!r.id) throw new Error('Instagram publish: '+JSON.stringify(r).slice(0,300));\n"
+                "return {json:{pub_id:" + P + ".pub_id, external_id:r.id, url:null}};",
+                [1760, 400],
+            ),
+            **ERR,
+        },
+        pg(
+            "Ждёт обработки",
+            "UPDATE moonra_publications SET status='processing', external_id=$2, updated_at=NOW() WHERE id=$1::int RETURNING id",
+            [1540, 600],
+            "={{ [ $json.pub_id, $json.container ] }}",
+        ),
+        # ---- Итог и ошибки
+        pg(
+            "Готово",
+            "UPDATE moonra_publications SET status='done', external_id=$2, url=NULLIF($3,''), error=NULL, updated_at=NOW() WHERE id=$1::int RETURNING id",
+            [2000, 0],
+            "={{ [ $json.pub_id, $json.external_id, $json.url || '' ] }}",
+        ),
+        code_each(
+            "Ошибка",
+            "const j=$input.item.json; const e=j.error; const p=" + P + ";\n"
+            "let msg=typeof e==='string'?e:(e?(e.message||e.description||e.error_msg||(e.error&&(e.error.message||e.error.error_msg))||JSON.stringify(e)):'без описания');\n"
+            "if(e&&e.description&&e.message&&e.description!==e.message) msg=e.message+': '+e.description;\n"
+            "msg=String(msg); for(const v of Object.values(p.s||{})){ if(typeof v==='string'&&v.length>=8) msg=msg.split(v).join('***'); }\n"
+            "return {json:{pub_id:p.pub_id, error:msg.replace(/access_token=[^&\\s]+/g,'access_token=***').slice(0,500)}};",
+            [2000, 300],
+        ),
+        pg(
+            "Записать ошибку",
+            "UPDATE moonra_publications SET attempts=attempts+1, status=CASE WHEN attempts+1>=5 THEN 'failed' ELSE 'pending' END,"
+            " error=$2, updated_at=NOW() WHERE id=$1::int"
+            " RETURNING status, channel, attempts, (SELECT title FROM projects WHERE id=project_id) AS title, error",
+            [2220, 300],
+            "={{ [ $json.pub_id, $json.error ] }}",
+        ),
+        if_true("Попытки кончились?", "={{ $json.status === 'failed' }}", [2440, 300]),
+        tg(
+            "Сообщить об ошибке",
+            "=⚠️ Не удалось опубликовать «{{ $json.title }}» в {{ $json.channel }} после {{ $json.attempts }} попыток.\nОшибка: {{ $json.error }}",
+            [2660, 300],
+        ),
+    ]
+    conns: dict = {}
+    conns.update(link("Каждые 10 минут", "Очередь", "Подготовка", "Соцсеть"))
+    conns["Соцсеть"] = {
+        "main": [
+            [{"node": n, "type": "main", "index": 0}]
+            for n in ["TG: отправить", "VK: адрес загрузки", "YT: токен", "IG: контейнер", "IG: статус"]
+        ]
+    }
+
+    def ok_err(a: str, b: str) -> None:
+        conns[a] = {"main": [[{"node": b, "type": "main", "index": 0}], [{"node": "Ошибка", "type": "main", "index": 0}]]}
+
+    chains = [
+        ["TG: отправить", "TG: итог", "Готово"],
+        ["VK: адрес загрузки", "VK: проверка", "VK: скачать ролик", "VK: загрузить", "VK: итог", "Готово"],
+        ["YT: токен", "YT: начать загрузку", "YT: скачать ролик", "YT: загрузить", "YT: итог", "Готово"],
+        ["IG: контейнер", "IG: ждать", "Ждёт обработки"],
+        ["IG: статус", "IG: готов?", "Готов к публикации?"],
+        ["IG: опубликовать", "IG: итог", "Готово"],
+    ]
+    with_err = {n["name"] for n in nodes if n.get("onError") == "continueErrorOutput"}
+    for ch in chains:
+        for a, b in zip(ch, ch[1:]):
+            if a in with_err:
+                ok_err(a, b)
+            else:
+                conns[a] = {"main": [[{"node": b, "type": "main", "index": 0}]]}
+    conns["Готов к публикации?"] = {
+        "main": [[{"node": "IG: опубликовать", "type": "main", "index": 0}], [{"node": "Ждёт обработки", "type": "main", "index": 0}]]
+    }
+    conns.update(link("Ошибка", "Записать ошибку", "Попытки кончились?"))
+    conns["Попытки кончились?"] = {"main": [[{"node": "Сообщить об ошибке", "type": "main", "index": 0}], []]}
+    return {
+        "id": "p6moonrapublish1",
+        "name": "P6 moonra: публикация в соцсети",
+        "nodes": nodes,
+        "connections": conns,
+        "active": False,
+        "settings": SETTINGS,
+    }
+
+
 def main() -> None:
     base = {w["id"]: w for w in json.loads(BASE.read_text(encoding="utf-8"))}
-    out = [p2(base["p2studiovideo001"]), p4(), p5(), p1(base["p1studiodaily001"])]
+    out = [p2(base["p2studiovideo001"]), p4(), p5(), p1(base["p1studiodaily001"]), p6()]
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{OUT.relative_to(ROOT)}: " + ", ".join(w["name"] for w in out))
 

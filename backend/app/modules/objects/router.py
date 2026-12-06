@@ -28,6 +28,7 @@ from app.models.enums import (
 )
 from app.modules.auth.service import get_or_create_user
 from app.modules.market.service import contractor_assigned
+from app.modules.objects.modules import apply_preset, partner_preset
 from app.modules.objects.schemas import (
     AssignmentCreate,
     AssignmentOut,
@@ -71,6 +72,9 @@ async def object_out(db: DbSession, obj: RepairObject, flags: dict[str, bool]) -
         match_mode=obj.match_mode,
         package=obj.package,
         work_model=obj.work_model,
+        modules=list(obj.modules),
+        modules_preset=obj.modules_preset,
+        own_design_url=obj.own_design_url,
         created_at=obj.created_at,
         access=flags,
     )
@@ -90,8 +94,9 @@ async def create_object(
         customer_id = customer.id
     obj = RepairObject(
         customer_id=customer_id,
-        **body.model_dump(exclude={"customer_phone"}),
+        **body.model_dump(exclude={"customer_phone", "preset"}),
     )
+    apply_preset(obj, body.preset or await partner_preset(db, customer_id) or "customer")
     db.add(obj)
     await db.flush()
     audit(
@@ -101,7 +106,8 @@ async def create_object(
         action="object.created",
         actor_id=current.id,
         ip=client_ip(request),
-        new=body.model_dump(exclude={"customer_phone"}) | {"customer_id": customer_id},
+        new=body.model_dump(exclude={"customer_phone"})
+        | {"customer_id": customer_id, "modules": list(obj.modules)},
     )
     await db.commit()
     access = await load_object(db, current, obj.id)

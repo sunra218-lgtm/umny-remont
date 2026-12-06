@@ -51,6 +51,9 @@ class ContractorProfile(UUIDPk, Timestamps, Base):
     )
     team_size: Mapped[int | None] = mapped_column(SmallInteger)
     since_year: Mapped[int | None] = mapped_column(SmallInteger)
+    # Цена работ за м² «от» (ремонт под ключ, без материалов) — витрина маркетплейса.
+    # Точная цена — по прайсу работ (catalog/pricelists) и смете объекта.
+    price_m2_kop: Mapped[int | None] = mapped_column(BigInteger)
     # Берёт ли заявки с маркетплейса.
     accepts_tasks: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
