@@ -5,6 +5,7 @@ import { DEFAULT_BRAND } from "@/data/brands";
 import { AuthProvider } from "@/lib/auth";
 import { BrandSync, brandBootScript } from "@/lib/brand";
 
+import { MiraHelper } from "./mira-helper";
 import { RefCapture } from "./ref-capture";
 
 // Шрифты всех пяти фирменных стилей лежат на нашем сервере; браузер скачивает только шрифт включённого стиля.
@@ -45,7 +46,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: brandBootScript }} />
       </head>
       <body>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          {children}
+          <MiraHelper />
+        </AuthProvider>
         <BrandSync />
         <RefCapture />
       </body>

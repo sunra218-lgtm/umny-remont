@@ -189,3 +189,9 @@ async def models_check(
         models_total=len(ids),
         model_found=found,
     )
+
+
+# Мира-помощник на всех страницах живёт рядом с нейросетями: те же модели и ключи.
+from app.modules.helper.router import router as _helper_router  # noqa: E402
+
+router.include_router(_helper_router)
