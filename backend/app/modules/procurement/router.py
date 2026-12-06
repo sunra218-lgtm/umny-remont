@@ -39,6 +39,7 @@ from app.models import (
     MaterialRequest,
     ObjectAssignment,
     Organization,
+    OwnPurchase,
     Payment,
     PortfolioPhoto,
     PurchaseOrder,
@@ -523,7 +524,15 @@ async def set_request_status(
 )
 async def file_content(
     kind: Literal[
-        "audio", "invoice", "question", "frame", "portfolio", "plan", "render", "designer"
+        "audio",
+        "invoice",
+        "question",
+        "frame",
+        "portfolio",
+        "plan",
+        "render",
+        "designer",
+        "receipt",
     ],
     file_id: uuid.UUID,
     exp: int,
@@ -551,6 +560,9 @@ async def file_content(
     elif kind == "render":
         rr = await db.get(DesignRender, file_id)
         key, content_type = (rr.storage_key, "image/jpeg") if rr else (None, None)
+    elif kind == "receipt":
+        op = await db.get(OwnPurchase, file_id)
+        key, content_type = (op.doc_key, op.doc_type) if op else (None, None)
     elif kind == "frame":
         f = await db.get(CameraFrame, file_id)
         key, content_type = (f.storage_key, f.content_type) if f else (None, None)

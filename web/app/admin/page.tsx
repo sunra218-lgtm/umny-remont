@@ -16,6 +16,7 @@ import { IntakeSwitch } from "./intake-switch";
 import { FactoryTab } from "./factory-tab";
 import { NadzorTab } from "./nadzor-tab";
 import { PartnersTab } from "./partners-tab";
+import { PurchasesSettingsCard } from "./purchases-settings";
 
 type Tab = "pilot" | "nadzor" | "partners" | "brand" | "ai" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
@@ -67,6 +68,7 @@ export default function AdminPage() {
       )}
       {tab === "orgs" && <OrgsTab draft={orgDraft} onDraftUsed={() => setOrgDraft(null)} />}
       {tab === "disputes" && <DisputesTab />}
+      {tab === "catalog" && <PurchasesSettingsCard />}
       {tab === "catalog" && <CatalogTab />}
       {tab === "checklists" && <ChecklistsTab />}
       {tab === "users" && <UsersTab />}

@@ -53,6 +53,7 @@ import { DailyPlans } from "../../daily";
 import { BasketForm, OrderCard } from "../../orders";
 import { ContractSection, CrewStep, NextStep } from "../../contract";
 import { SupervisionSection } from "../../nadzor";
+import { OwnPurchasesSection } from "../../own-purchases";
 
 export default function ObjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -108,6 +109,7 @@ export default function ObjectPage() {
           <Stages obj={obj} />
           <ObjectDays obj={obj} />
           <Materials obj={obj} />
+          <OwnPurchasesSection obj={obj} />
           <Feed obj={obj} />
         </div>
         <div>
