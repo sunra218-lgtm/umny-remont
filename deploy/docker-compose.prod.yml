@@ -18,6 +18,19 @@ x-backend-env: &backend-env
   TBANK_PAYOUT_TERMINAL_KEY: ${TBANK_PAYOUT_TERMINAL_KEY:-}
   TBANK_PAYOUT_PASSWORD: ${TBANK_PAYOUT_PASSWORD:-}
   TBANK_PLATFORM_PARTNER_ID: ${TBANK_PLATFORM_PARTNER_ID:-}
+  TBANK_CHARGE_TERMINAL_KEY: ${TBANK_CHARGE_TERMINAL_KEY:-}
+  TBANK_CHARGE_PASSWORD: ${TBANK_CHARGE_PASSWORD:-}
+  TBANK_RECEIPT_TAXATION: ${TBANK_RECEIPT_TAXATION:-}
+  SMS_PROVIDER: ${SMS_PROVIDER:-console}
+  SMSRU_API_ID: ${SMSRU_API_ID:-}
+  SMS_SENDER: ${SMS_SENDER:-}
+  AI_LLM: ${AI_LLM:-auto}
+  AI_IMAGE: ${AI_IMAGE:-auto}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+  GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
+  GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+  FLUX_API_KEY: ${FLUX_API_KEY:-}
   ASSISTANT_BACKEND: ${ASSISTANT_BACKEND:-search}
   YANDEX_FOLDER_ID: ${YANDEX_FOLDER_ID:-}
   YANDEX_API_KEY: ${YANDEX_API_KEY:-}
@@ -42,6 +55,7 @@ x-backend-env: &backend-env
   S3_BUCKET: ${S3_BUCKET:-umny-media}
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
   S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+  S3_REGION: ${S3_REGION:-ru-central1}
   RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
   RATE_LIMIT_WRITES_PER_MINUTE: ${RATE_LIMIT_WRITES_PER_MINUTE:-60}
 
@@ -145,10 +159,18 @@ services:
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       TZ: Europe/Moscow
+      # Копия вне сервера (необязательно): бакет Selectel S3 и ключ с правом записи.
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-https://s3.ru-1.storage.selcloud.ru}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-ru-1}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
     volumes:
       - backups:/backups
       - ./backup.sh:/backup.sh:ro
-    entrypoint: ["sh", "-c", "echo '0 3 * * * sh /backup.sh' | crontab - && crond -f -l 8"]
+    # При старте: если за сутки копии не было (сервер или служба перезапускались ночью) —
+    # сразу делаем её, чтобы не было пропущенных дней.
+    entrypoint: ["sh", "-c", "find /backups -name 'umny-*.sql.gz' -mmin -1440 | grep -q . || sh /backup.sh || true; echo '0 3 * * * sh /backup.sh' | crontab - && crond -f -l 8"]
     depends_on:
       db:
         condition: service_healthy

@@ -60,8 +60,15 @@ class S3Storage:
     def _ensure_bucket(self) -> None:
         if self._bucket_ready:
             return
-        existing = {b["Name"] for b in self.client.list_buckets().get("Buckets", [])}
-        if self.bucket not in existing:
+        from botocore.exceptions import ClientError
+
+        # head_bucket, а не list_buckets: ключу с доступом к одному бакету (Selectel)
+        # список всех бакетов не положен.
+        try:
+            self.client.head_bucket(Bucket=self.bucket)
+        except ClientError as exc:
+            if str(exc.response.get("Error", {}).get("Code")) not in {"404", "NoSuchBucket"}:
+                raise
             self.client.create_bucket(Bucket=self.bucket)
         self._bucket_ready = True
 

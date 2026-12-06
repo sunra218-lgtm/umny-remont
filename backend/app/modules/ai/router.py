@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.core.audit import audit
 from app.core.config import get_settings
 from app.core.deps import DbSession, PlatformAdmin, client_ip
+from app.modules.ai import limits
 from app.modules.ai import settings as ai
 
 router = APIRouter(tags=["ai"])
@@ -33,6 +34,8 @@ class AiOut(BaseModel):
     openai_key_hint: str | None  # «…a1b2» — сам ключ не показываем
     tunnel_from_admin: bool
     flux_base_url: str
+    # Сколько картинок нарисовано за 30 дней — рядом с потолком в админке.
+    images_month: int = 0
 
 
 def _providers(value: ai.AiSettings) -> list[Provider]:
@@ -69,6 +72,7 @@ async def _out(db: DbSession, value: ai.AiSettings | None = None) -> AiOut:
         openai_key_hint=ai.key_hint(value),
         tunnel_from_admin=bool(value._tunnel.base_url or value._tunnel.key),
         flux_base_url=s.flux_base_url,
+        images_month=await limits.images_used(db),
     )
 
 

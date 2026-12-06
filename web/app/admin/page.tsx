@@ -15,6 +15,7 @@ import { HelperTab } from "./helper-tab";
 import { BrandTab } from "./brand-tab";
 import { FunctionsTab } from "./functions-tab";
 import { IntakeSwitch } from "./intake-switch";
+import { ReadinessCard } from "./readiness-card";
 import { FactoryTab } from "./factory-tab";
 import { NadzorTab } from "./nadzor-tab";
 import { PartnersTab } from "./partners-tab";
@@ -1031,6 +1032,7 @@ function PilotTab() {
   if (!kpi) return <Loading />;
   return (
     <>
+      <ReadinessCard />
       <section className="card">
         <h2>Цели Gate 1</h2>
         <ul className="kpi">

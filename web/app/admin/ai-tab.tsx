@@ -16,6 +16,10 @@ type AiSettings = {
   openai_quality: "low" | "medium" | "high";
   tunnel_chat_model: string;
   flux_model: string;
+  limits_on: boolean;
+  images_per_object_month: number;
+  images_platform_month: number;
+  mira_per_user_day: number;
 };
 
 type Provider = { key: string; title: string; kind: "llm" | "image"; abroad: boolean; has_key: boolean; note: string };
@@ -29,6 +33,7 @@ type AiOut = {
   openai_key_hint: string | null;
   tunnel_from_admin: boolean;
   flux_base_url: string;
+  images_month: number;
 };
 
 type Check = { ok: boolean; message: string; image_models: string[]; models_total: number; model_found: boolean | null };
@@ -203,6 +208,52 @@ export function AiTab() {
           </p>
         </section>
       </div>
+
+      <section className="card">
+        <h3 style={{ marginTop: 0 }}>Потолок расхода</h3>
+        <p className="muted small">
+          За 30 дней нарисовано картинок: <b>{data.images_month.toLocaleString("ru-RU")}</b> из{" "}
+          {data.settings.images_platform_month.toLocaleString("ru-RU")}. Когда лимит исчерпан, клиент видит понятное
+          сообщение, а Мира продолжает отвечать по правилам.
+        </p>
+        <label className="ai-option">
+          <input type="checkbox" checked={form.limits_on} onChange={(e) => set("limits_on", e.target.checked)} />
+          Ограничивать расход на нейросети
+        </label>
+        <label>
+          Картинок на один объект за 30 дней
+          <input
+            type="number"
+            min={1}
+            max={1000}
+            value={form.images_per_object_month}
+            disabled={!form.limits_on}
+            onChange={(e) => set("images_per_object_month", Number(e.target.value) || 1)}
+          />
+        </label>
+        <label>
+          Картинок на всю платформу за 30 дней
+          <input
+            type="number"
+            min={1}
+            max={1000000}
+            value={form.images_platform_month}
+            disabled={!form.limits_on}
+            onChange={(e) => set("images_platform_month", Number(e.target.value) || 1)}
+          />
+        </label>
+        <label>
+          Вопросов Мире от одного человека по объекту за сутки
+          <input
+            type="number"
+            min={1}
+            max={10000}
+            value={form.mira_per_user_day}
+            disabled={!form.limits_on}
+            onChange={(e) => set("mira_per_user_day", Number(e.target.value) || 1)}
+          />
+        </label>
+      </section>
 
       <section className="card">
         <h3 style={{ marginTop: 0 }}>Туннель к OpenAI</h3>
