@@ -242,7 +242,13 @@
         <price>15900</price>
         <currencyId>RUR</currencyId>
         <categoryId>8</categoryId>
+        <vendorCode>VH-ENAMEL-W</vendorCode>
+        <description>Гладкое полотно с белой эмалью. Коробка в комплекте, наличники и ручка — отдельно.</description>
         <param name="Цвет">белый</param>
+        <param name="Ширина полотна" unit="мм">600, 700, 800, 900</param>
+        <param name="Высота полотна" unit="мм">2000</param>
+        <param name="Покрытие">эмаль</param>
+        <param name="Комплектация">полотно, коробка</param>
         <param name="Стиль">скандинавский, минимализм, японди</param>
       </offer>
       <offer id="1502" available="true">
@@ -251,7 +257,13 @@
         <price>21900</price>
         <currencyId>RUR</currencyId>
         <categoryId>8</categoryId>
+        <vendorCode>SF-CLASSIC-IV</vendorCode>
+        <description>Классическая дверь с филёнками. Полотно из массива сосны и МДФ, хорошо держит звук.</description>
         <param name="Цвет">слоновая кость</param>
+        <param name="Ширина полотна" unit="мм">600, 700, 800</param>
+        <param name="Высота полотна" unit="мм">2000</param>
+        <param name="Покрытие">эмаль</param>
+        <param name="Комплектация">полотно</param>
         <param name="Стиль">неоклассика</param>
       </offer>
       <offer id="1503" available="true">
@@ -260,7 +272,13 @@
         <price>24900</price>
         <currencyId>RUR</currencyId>
         <categoryId>8</categoryId>
+        <vendorCode>PD-LOFT-B-G</vendorCode>
+        <description>Чёрный алюминиевый профиль и матовое стекло: пропускает свет в коридор.</description>
         <param name="Цвет">черный</param>
+        <param name="Ширина полотна" unit="мм">700, 800, 900</param>
+        <param name="Высота полотна" unit="мм">2000</param>
+        <param name="Остекление">матовое стекло</param>
+        <param name="Комплектация">полотно, коробка, наличники</param>
         <param name="Стиль">лофт, минимализм</param>
       </offer>
       <offer id="1504" available="true">
@@ -269,7 +287,13 @@
         <price>18900</price>
         <currencyId>RUR</currencyId>
         <categoryId>8</categoryId>
+        <vendorCode>OF-OAK-NAT</vendorCode>
+        <description>Натуральный шпон дуба под лаком. Рисунок дерева у каждой двери свой.</description>
         <param name="Цвет">дуб</param>
+        <param name="Ширина полотна" unit="мм">600, 700, 800, 900</param>
+        <param name="Высота полотна" unit="мм">2000</param>
+        <param name="Покрытие">шпон дуба, лак</param>
+        <param name="Комплектация">полотно</param>
         <param name="Стиль">японди, неоклассика, скандинавский</param>
       </offer>
       <offer id="1601" available="true">

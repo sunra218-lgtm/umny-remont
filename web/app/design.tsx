@@ -20,6 +20,10 @@ export type DesignInfo = {
   renderer: boolean;
   video: boolean;
   stores: string[];
+  door_widths: number[];
+  door_sides: Record<string, string>;
+  door_kit: Record<string, string>;
+  pick: { approval: boolean; door_kit: boolean };
 };
 
 export type DesignMaterial = {
@@ -43,7 +47,16 @@ export type DesignMaterial = {
   image_url: string | null;
   in_stock: boolean;
   price_updated_at: string | null;
+  vendor_code: string | null;
+  description: string | null;
+  specs: Record<string, string>;
+  images: string[];
+  door_widths: number[];
+  kit_included: string[];
 };
+
+/** Дверь в комнате: ширина полотна, открывание, доборы. */
+export type DoorOpts = { width: number; side: string | null; extension: boolean; set: boolean };
 
 export type DesignRoom = {
   key: string;
@@ -81,6 +94,8 @@ export type DesignProject = {
   unavailable: string[];
   security?: string[];
   security_offer?: import("./security").SecurityOffer[];
+  approved: Record<string, string[]>;
+  door_opts: Record<string, DoorOpts>;
 };
 
 /** Что собрано из дизайна: смета на утверждение и корзина материалов. */
@@ -120,6 +135,10 @@ export type DesignLine = {
   total_kop: number;
   price_source: "brigade" | "platform" | "default" | "store";
   store: string | null;
+  room_key?: string | null;
+  slot?: string | null;
+  material_id?: string | null;
+  billed_qty?: number | null;
 };
 
 export type DesignEstimate = {

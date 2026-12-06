@@ -193,11 +193,20 @@ async def seed_store() -> int:
     from app.modules.design import stores
 
     async for db in get_session():
+        data = (Path(__file__).parent / "seed_data" / "test_store.yml").read_bytes()
+        demo = (
+            await db.execute(select(StoreFeed).where(StoreFeed.code == "demo"))
+        ).scalar_one_or_none()
+        if demo is not None and demo.url is None:
+            # Демо-магазин обновляем при каждом запуске: так на стенде появляются новые поля
+            # карточки (характеристики, артикулы). Правки закупщика (вид, стили, цвет) остаются.
+            await stores.import_offers(db, demo, stores.parse_yml(data))
+            await db.commit()
+            return 0
         if await db.scalar(select(StoreFeed.id).limit(1)):
             return 0
         feed = StoreFeed(code="demo", title="Тестовый магазин отделки")
         db.add(feed)
-        data = (Path(__file__).parent / "seed_data" / "test_store.yml").read_bytes()
         st = await stores.import_offers(db, feed, stores.parse_yml(data))
         await db.commit()
         return st.added
