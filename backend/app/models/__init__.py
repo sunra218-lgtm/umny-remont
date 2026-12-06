@@ -42,6 +42,7 @@ from app.models.money_flow import (
 from app.models.nadzor import CrmSubscription, PlatformCharge, SupervisionPlan
 from app.models.partners import Partner, PartnerPayout, PartnerReferral, PartnerReward
 from app.models.promo import PromoVideo
+from app.models.purchases import OwnPurchase, OwnPurchaseItem
 from app.models.site import SiteSetting
 from app.models.soul import (
     CuratorSignal,
@@ -67,6 +68,8 @@ from app.models.work import (
 )
 
 __all__ = [
+    "OwnPurchase",
+    "OwnPurchaseItem",
     "Partner",
     "PartnerPayout",
     "PartnerReferral",

@@ -694,3 +694,70 @@ export type MarketTask = {
 };
 
 export type ContractorReview = { rating: number; text: string | null; created_at: string; org_id?: string | null };
+
+export type PlanLine = {
+  estimate_item_id: string;
+  title: string;
+  unit: string;
+  room: string | null;
+  qty: string;
+  unit_price_kop: number;
+  total_kop: number;
+  bought_qty: string;
+  bought_kop: number;
+  left_qty: string;
+};
+
+export type OwnPurchase = {
+  id: string;
+  store: string;
+  purchased_on: string;
+  doc_kind: string;
+  total_kop: number;
+  doc_url: string | null;
+  doc_is_pdf: boolean;
+  by_receipt_qr: boolean;
+  note: string | null;
+  author_name: string | null;
+  created_at: string;
+  items: { id: string; estimate_item_id: string | null; title: string; unit: string; qty: string; unit_price_kop: number; total_kop: number }[];
+  can_delete: boolean;
+};
+
+export type OwnPurchases = {
+  own_enabled: boolean;
+  search_enabled: boolean;
+  can_add: boolean;
+  estimate_id: string | null;
+  estimate_title: string | null;
+  plan: PlanLine[];
+  purchases: OwnPurchase[];
+  plan_total_kop: number;
+  bought_in_plan_kop: number;
+  bought_total_kop: number;
+};
+
+export type PriceOffer = {
+  title: string;
+  store: string;
+  price_kop: number;
+  unit: string;
+  url: string | null;
+  image_url: string | null;
+  in_stock: boolean;
+  cheaper_by_kop: number;
+};
+
+export type PriceSearch = {
+  query: string;
+  unit: string | null;
+  estimate_price_kop: number | null;
+  offers: PriceOffer[];
+  links: { title: string; url: string }[];
+};
+
+export type PurchasesSettings = {
+  own_enabled: boolean;
+  search_enabled: boolean;
+  links: { title: string; url: string }[];
+};

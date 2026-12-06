@@ -2170,3 +2170,31 @@ body:has(.mira.full) .mira-helper {
     display: none;
   }
 }
+
+/* «Купил сам» и «Найти дешевле» */
+.card.inset {
+  margin: 12px 0;
+  background: var(--surface-2, rgba(127, 127, 127, 0.06));
+  box-shadow: none;
+}
+.purchase-row {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.purchase-row select {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.purchase-row input {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+.plan-lines li button {
+  flex: 0 0 auto;
+}
+@media (max-width: 600px) {
+  .plan-lines li {
+    flex-wrap: wrap;
+  }
+}
