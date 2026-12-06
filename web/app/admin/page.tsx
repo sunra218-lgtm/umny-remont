@@ -11,6 +11,7 @@ import type { AdminUser, Dispute, Kpi, ModeStats, AuditEntry, ChecklistTemplate,
 import { ErrorNote, Loading, Shell } from "../components";
 
 import { AiTab } from "./ai-tab";
+import { HelperTab } from "./helper-tab";
 import { BrandTab } from "./brand-tab";
 import { IntakeSwitch } from "./intake-switch";
 import { FactoryTab } from "./factory-tab";
@@ -18,7 +19,7 @@ import { NadzorTab } from "./nadzor-tab";
 import { PartnersTab } from "./partners-tab";
 import { PurchasesSettingsCard } from "./purchases-settings";
 
-type Tab = "pilot" | "nadzor" | "partners" | "brand" | "ai" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "nadzor" | "partners" | "brand" | "ai" | "helper" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -36,6 +37,7 @@ export default function AdminPage() {
             ["partners", "Партнёры"],
             ["brand", "Фирменный стиль"],
             ["ai", "Нейросети"],
+            ["helper", "Мира-помощник"],
             ["factory", "Контент-завод"],
             ["leads", "Заявки с сайта"],
             ["orgs", "Организации"],
@@ -56,6 +58,7 @@ export default function AdminPage() {
       {tab === "partners" && <PartnersTab />}
       {tab === "brand" && <BrandTab />}
       {tab === "ai" && <AiTab />}
+      {tab === "helper" && <HelperTab />}
       {tab === "factory" && <FactoryTab />}
       {tab === "leads" && <IntakeSwitch />}
       {tab === "leads" && (

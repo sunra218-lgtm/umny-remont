@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 
 import { compareRows, dealSecurity, faq, guarantees, homeSecurity, offerPillars, pains, priceReasons, processSteps, services, site } from "@/data/site";
 
-import { Assistant } from "./_ui/assistant";
 import { CabinetDemo } from "./_ui/cabinet";
 import { Calculator } from "./_ui/calculator";
 import { ClientMobileBar, Examples, HeroVisual, ScrollButton } from "./_ui/client-parts";
@@ -388,7 +387,6 @@ export default function ClientsPage() {
         </div>
       </section>
 
-      <Assistant />
       <ClientMobileBar />
     </>
   );

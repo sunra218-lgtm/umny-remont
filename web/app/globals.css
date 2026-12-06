@@ -1937,5 +1937,261 @@ label.file-btn:focus-within {
 @media (max-width: 600px) {
   .plan-lines li {
     flex-wrap: wrap;
+/* Мира-помощник: всегда рядом, в правом нижнем углу любой страницы */
+.mira-helper {
+  --mira-bg: var(--accent);
+  --mira-moon: var(--accent-soft);
+  font: 15px/1.45 var(--brand-font, -apple-system), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+}
+.mira-helper-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 18px 6px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: 600 15px/1 inherit;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+}
+.mira-helper-btn:hover {
+  border-color: var(--accent);
+}
+.mira-helper-btn:focus-visible,
+.mira-helper button:focus-visible,
+.mira-helper textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mira-helper-btn.mini {
+  padding: 4px;
+}
+.mira-helper-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 80px;
+  z-index: 71;
+  width: min(400px, calc(100vw - 24px));
+  height: min(600px, calc(100dvh - 110px));
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+.mira-helper-panel header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.mira-helper-panel header b {
+  flex: 1;
+}
+.mira-helper .mh-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mira-helper .mh-icon:hover,
+.mira-helper .mh-icon.on {
+  color: var(--accent);
+  border-color: var(--border);
+}
+.mira-helper .mh-msgs {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg);
+}
+.mira-helper .mh-msg {
+  align-self: flex-start;
+  max-width: 90%;
+  padding: 8px 12px;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+}
+.mira-helper .mh-msg.me {
+  align-self: flex-end;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--accent);
+  color: var(--surface);
+}
+.mira-helper .mh-msg.muted {
+  color: var(--muted);
+}
+.mira-helper .mh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.mira-helper .mh-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px 0;
+}
+.mira-helper .mh-chip {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: 13px/1.3 inherit;
+  cursor: pointer;
+}
+.mira-helper .mh-chip:hover {
+  border-color: var(--accent);
+}
+.mira-helper .mh-chip.strong {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+.mira-helper .mh-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px 6px;
+}
+.mira-helper .mh-form textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 140px;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.mira-helper .mh-mic,
+.mira-helper .mh-send {
+  flex: none;
+  min-height: 44px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.mira-helper .mh-mic {
+  width: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+}
+.mira-helper .mh-mic.on {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+  animation: mira-pulse 1.2s ease-in-out infinite;
+}
+.mira-helper .mh-send {
+  padding: 0 14px;
+  border: 0;
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 600;
+}
+.mira-helper button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mira-helper .mh-error {
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 14px;
+}
+.mira-helper .mh-note {
+  margin: 0;
+  padding: 0 12px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* Кнопка, которую Мира показала */
+.mira-spot {
+  outline: 3px solid var(--accent) !important;
+  outline-offset: 3px;
+  border-radius: 6px;
+  animation: mira-pulse 0.9s ease-in-out 3;
+}
+@keyframes mira-pulse {
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mira-spot,
+  .mira-helper .mh-mic.on {
+    animation: none;
+  }
+}
+/* Когда чат Миры-дизайнера развёрнут на весь экран, второй значок не мешает. */
+body:has(.mira.full) .mira-helper {
+  display: none;
+}
+@media (max-width: 760px) {
+  .mira-helper-btn {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: 4px;
+  }
+  .mira-helper-btn span {
+    display: none;
+  }
+  /* На сайте внизу появляется панель с кнопками — поднимаемся над ней. */
+  body:has(.site .m-bar.show) .mira-helper-btn {
+    bottom: 84px;
+  }
+  .mira-helper-panel {
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: min(88dvh, 640px);
+    border-radius: 16px 16px 0 0;
+  }
+  .mira-helper-panel + .mira-helper-btn.open {
+    display: none;
+  }
+  .mira-helper .mh-form textarea {
+    font-size: 16px;
+  }
+}
+@media print {
+  .mira-helper {
+    display: none;
   }
 }
