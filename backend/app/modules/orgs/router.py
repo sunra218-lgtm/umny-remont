@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Query, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -11,7 +12,8 @@ from app.core.deps import Auth, CurrentUser, DbSession, PlatformAdmin, client_ip
 from app.core.pagination import Page
 from app.core.problems import Problem
 from app.core.security import utcnow
-from app.models import DeviceSession, Organization, OrgMember, User
+from app.core.validators import is_valid_inn
+from app.models import ContractorProfile, DeviceSession, Organization, OrgMember, User
 from app.models.enums import ROLES_BY_ORG_TYPE, OrgRole, OrgType, SessionKind
 from app.modules.auth.service import get_or_create_user
 from app.modules.notifications import service as notes
@@ -146,6 +148,88 @@ async def update_org(
         )
         await db.commit()
         await db.refresh(org)
+    return _out(org)
+
+
+class ContractorSignup(BaseModel):
+    """Самостоятельная регистрация строительной компании, бригады или мастера."""
+
+    inn: str
+    legal_name: str = Field(min_length=2, max_length=300)
+    kind: Literal["company", "brigade", "master", "architect", "engineer", "specialist"] = "company"
+    display_name: str | None = Field(default=None, max_length=200)
+    city: str | None = Field(default=None, max_length=100)
+
+    @field_validator("inn", mode="before")
+    @classmethod
+    def _inn(cls, value: str) -> str:
+        value = (value or "").strip()
+        if not is_valid_inn(value):
+            raise ValueError("ИНН указан с ошибкой")
+        return value
+
+
+@router.post(
+    "/register-contractor",
+    response_model=OrgOut,
+    status_code=201,
+    summary="Зарегистрировать свою компанию-подрядчика",
+)
+async def register_contractor(
+    body: ContractorSignup, current: Auth, request: Request, db: DbSession
+) -> OrgOut:
+    """Компания сама заводит себя в системе: организация, руководитель, витрина в маркетплейсе.
+
+    До проверки администратором её не назначают на объекты и не показывают в сравнении бригад
+    по прайсам, но профиль, цену за м² и прайс работ можно заполнить сразу.
+    """
+    own = [
+        o
+        for m, o in current.memberships
+        if o.type == OrgType.contractor and m.role == OrgRole.contractor_admin
+    ]
+    if own:
+        raise Problem(
+            409,
+            "already-contractor",
+            "Вы уже руководитель подрядчика",
+            f"Ваша организация: {own[0].legal_name}. Вторую зарегистрировать нельзя.",
+        )
+    exists = (await db.execute(select(Organization.id).where(Organization.inn == body.inn))).first()
+    if exists is not None:
+        raise Problem(
+            409,
+            "inn-taken",
+            "Организация с таким ИНН уже есть",
+            "Попросите руководителя добавить вас сотрудником или напишите в поддержку.",
+        )
+    org = Organization(type=OrgType.contractor, inn=body.inn, legal_name=body.legal_name.strip())
+    db.add(org)
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise Problem(409, "inn-taken", "Организация с таким ИНН уже есть") from None
+    db.add(OrgMember(org_id=org.id, user_id=current.id, role=OrgRole.contractor_admin))
+    db.add(
+        ContractorProfile(
+            org_id=org.id,
+            kind=body.kind,
+            display_name=(body.display_name or "").strip() or org.legal_name,
+            city=(body.city or "").strip() or None,
+        )
+    )
+    audit(
+        db,
+        entity_type="organization",
+        entity_id=org.id,
+        action="organization.self_registered",
+        actor_id=current.id,
+        ip=client_ip(request),
+        new={"type": org.type, "inn": org.inn, "legal_name": org.legal_name, "kind": body.kind},
+    )
+    await db.commit()
+    await db.refresh(org)
     return _out(org)
 
 

@@ -24,6 +24,7 @@ from app.core.audit import audit
 from app.core.deps import Auth, DbSession, PlatformAdmin, client_ip
 from app.core.problems import Problem
 from app.core.security import utcnow
+from app.domain import modules as M
 from app.domain.statuses import ensure_transition
 from app.models import (
     CrmSubscription,
@@ -45,6 +46,7 @@ from app.models.enums import (
 )
 from app.modules.nadzor import tariffs as T
 from app.modules.notifications import service as notes
+from app.modules.objects.modules import sync_work_model
 from app.modules.partners import service as partners
 from app.modules.payments.bank import BankEvent, ChargeItem, get_bank
 
@@ -112,6 +114,7 @@ class CountryOut(BaseModel):
     crm: dict[str, Decimal]
     crm_trial_days: int
     inspector: T.InspectorIn | None
+    module_discounts: dict[str, Decimal] = Field(default_factory=dict)
 
 
 class TariffsOut(BaseModel):
@@ -135,6 +138,8 @@ class QuoteOut(BaseModel):
     visits: int
     cameras: int
     vat_pct: Decimal
+    discount_pct: Decimal = Decimal(0)
+    full_once_minor: int = 0
 
 
 class ChargeOut(BaseModel):
@@ -259,6 +264,7 @@ def _country_out(code: str, c: T.CountryIn) -> CountryOut:
         crm=c.crm.model_dump(),
         crm_trial_days=c.crm_trial_days,
         inspector=c.inspector,
+        module_discounts=c.module_discounts,
     )
 
 
@@ -292,9 +298,13 @@ async def get_quote(
     area_m2: Decimal = Query(gt=0, le=2000),
     billing: T.Billing = "once",
     country: str | None = None,
+    off: str | None = Query(
+        default=None, max_length=100, description="Выключенные модули через запятую"
+    ),
 ) -> QuoteOut:
     cfg = await T.load_config(db)
-    q = T.quote(cfg, _active_country(cfg, country), tariff, billing, area_m2)
+    off_list = [m for m in (off or "").split(",") if m in M.MODULES]
+    q = T.quote(cfg, _active_country(cfg, country), tariff, billing, area_m2, off_list)
     return QuoteOut(**q.__dict__)
 
 
@@ -487,6 +497,9 @@ async def stop_points_apply(db: DbSession, obj: RepairObject) -> bool:
     заказывает по желанию."""
     if obj.work_model != "nadzor":
         return True
+    if not M.is_on(obj.modules, "inspector"):
+        # Выезды специалиста выключены: этап принимает заказчик сам.
+        return False
     plan = await _plan(db, obj.id)
     return plan is None or plan.tariff not in T.SELF_ACCEPT_TARIFFS
 
@@ -554,7 +567,7 @@ async def _state(db: DbSession, obj: RepairObject) -> ObjectSupervisionOut:
             )
             for s in stages
         ]
-        if obj.work_model == "nadzor"
+        if obj.work_model == "nadzor" and M.is_on(obj.modules, "nadzor")
         else []
     )
     return ObjectSupervisionOut(work_model=obj.work_model, plan=plan_out, signals=signals)
@@ -608,6 +621,7 @@ async def set_work_model(
         await db.delete(plan)
     old = obj.work_model
     obj.work_model = body.work_model
+    sync_work_model(obj)
     audit(
         db,
         entity_type="object",
@@ -666,7 +680,7 @@ async def choose_supervision(
         )
     if body.area_m2 and body.area_m2 != obj.area_m2:
         obj.area_m2 = body.area_m2
-    q = T.quote(cfg, country, body.tariff, body.billing, Decimal(area))
+    q = T.quote(cfg, country, body.tariff, body.billing, Decimal(area), M.off_modules(obj.modules))
     if plan is None:
         plan = SupervisionPlan(object_id=obj.id, created_by=current.id)
         db.add(plan)
@@ -708,6 +722,7 @@ async def choose_supervision(
             "billing": q.billing,
             "country": q.country,
             "total_minor": q.total_minor,
+            "discount_pct": str(q.discount_pct),
             "offer_version": T.SUPERVISION_OFFER_VERSION,
             "promo": plan.promo,
         },
@@ -860,6 +875,7 @@ async def pay_visits(
     access = await load_object(db, current, object_id, lock=True)
     if not access.is_customer:
         raise Problem(403, "forbidden", "Приёмщика заказывает заказчик")
+    M.require(access.obj, "inspector")
     plan = await _plan(db, object_id, lock=True)
     if plan is None or plan.status not in ("active", "paid"):
         raise Problem(409, "supervision-not-paid", "Сначала оплатите тариф")

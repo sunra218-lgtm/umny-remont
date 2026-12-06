@@ -21,6 +21,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain import modules as M
 from app.models import SiteSetting
 
 Tariff = Literal["start", "standard", "lux", "control", "project", "builder"]
@@ -105,6 +106,10 @@ class CountryIn(BaseModel):
     crm: CrmIn
     crm_trial_days: int = Field(ge=0, le=90)
     inspector: InspectorIn | None = None
+    # Скидка в % от цены тарифа за каждый выключенный на объекте модуль (app/domain/modules.py).
+    module_discounts: dict[str, Decimal] = Field(
+        default_factory=lambda: {k: Decimal(v) for k, v in M.DEFAULT_DISCOUNTS.items()}
+    )
 
     @model_validator(mode="after")
     def _all_tariffs(self) -> "CountryIn":
@@ -112,6 +117,13 @@ class CountryIn(BaseModel):
             raise ValueError("Нужны тарифы start, standard, lux")
         if self.currency not in CURRENCY_EXPONENT:
             raise ValueError(f"Валюта {self.currency} пока не поддерживается")
+        for k, v in self.module_discounts.items():
+            if k not in M.MODULES:
+                raise ValueError(f"Неизвестный модуль {k!r}")
+            if not 0 <= v <= M.MAX_DISCOUNT_PCT:
+                raise ValueError(f"Скидка за модуль — от 0 до {M.MAX_DISCOUNT_PCT} %")
+        for k, v in M.DEFAULT_DISCOUNTS.items():
+            self.module_discounts.setdefault(k, Decimal(v))
         return self
 
 
@@ -294,21 +306,40 @@ class Quote:
     visits: int
     cameras: int
     vat_pct: Decimal
+    # Скидка за выключенные модули объекта, % (0 — все модули тарифа включены).
+    discount_pct: Decimal = Decimal(0)
+    # Цена до скидки за модули (разовая).
+    full_once_minor: int = 0
 
 
-def quote(cfg: NadzorConfig, country: str, tariff: str, billing: str, area_m2: Decimal) -> Quote:
+def _discounted(minor: int, pct: Decimal) -> int:
+    return int((Decimal(minor) * (100 - pct) / 100).to_integral_value())
+
+
+def quote(
+    cfg: NadzorConfig,
+    country: str,
+    tariff: str,
+    billing: str,
+    area_m2: Decimal,
+    off: list[str] | tuple[str, ...] = (),
+) -> Quote:
+    """Цена тарифа. ``off`` — модули, выключенные на объекте: за каждый, что входит в тариф,
+    цена снижается на ``module_discounts`` %; без приёмщика выезды эксперта в тариф не входят."""
     c = cfg.countries[country]
     t = c.tariffs[tariff]  # type: ignore[index]
+    pct = M.discount_pct(tariff, off, c.module_discounts)
     price_m2 = to_minor(t.price_m2, c.currency)
     billable_m2 = max(Decimal(0), area_m2 - t.included_m2)
-    once = max(
+    full_once = max(
         to_minor(t.base_price + t.price_m2 * billable_m2, c.currency),
         to_minor(t.min_price, c.currency),
     )
+    once = _discounted(full_once, pct)
     if billing == "monthly":
         months = c.duration_months
         if t.monthly_price is not None:
-            installment = to_minor(t.monthly_price, c.currency)
+            installment = _discounted(to_minor(t.monthly_price, c.currency), pct)
         else:
             with_markup = Decimal(once) * (1 + c.monthly_markup_pct / 100)
             installment = math.ceil(with_markup / months)
@@ -326,7 +357,9 @@ def quote(cfg: NadzorConfig, country: str, tariff: str, billing: str, area_m2: D
         once_minor=once,
         total_minor=total,
         installment_minor=installment,
-        visits=t.visits,
+        visits=0 if "inspector" in off else t.visits,
         cameras=t.cameras,
         vat_pct=c.vat_pct,
+        discount_pct=pct,
+        full_once_minor=full_once,
     )

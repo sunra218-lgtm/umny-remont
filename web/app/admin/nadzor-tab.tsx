@@ -32,6 +32,7 @@ type CountryCfg = {
   crm: Record<"crew" | "company" | "pro", number | string>;
   crm_trial_days: number;
   inspector: InspectorCfg | null;
+  module_discounts?: Record<string, number | string>;
 };
 type Config = { countries: Record<string, CountryCfg> };
 type Overview = {
@@ -48,6 +49,12 @@ const TARIFFS = [
   ["standard", "Надзор Стандарт"],
   ["lux", "Надзор Люкс"],
   ["builder", "Строитель: «Свой объект»"],
+] as const;
+const MODULE_DISCOUNTS = [
+  ["design", "Дизайн-проект (входит в «Проект + Контроль»)"],
+  ["materials", "Материалы"],
+  ["nadzor", "Контроль оплаты этапов"],
+  ["inspector", "Выезды специалиста (входят в тарифы «Надзор»)"],
 ] as const;
 const PACKS = [
   ["one", "Приёмка этапа"],
@@ -215,6 +222,24 @@ export function NadzorTab() {
             </div>
           </>
         )}
+        <h3 style={{ marginTop: 12 }}>Скидка за выключенный модуль, % от цены тарифа</h3>
+        <p className="muted small">
+          Модули включает заказчик на объекте (например, клиента привёл дизайнер — «Дизайн» выключен). Скидка действует, только если модуль входит в тариф;
+          вместе не больше 80 %.
+        </p>
+        <div className="grid2">
+          {MODULE_DISCOUNTS.map(([code, label]) => (
+            <div key={code}>
+              <label htmlFor={`md-${code}`}>{label}</label>
+              <input
+                id={`md-${code}`}
+                inputMode="decimal"
+                value={String(c.module_discounts?.[code] ?? "")}
+                onChange={(e) => patch((x) => void (x.module_discounts = { ...(x.module_discounts ?? {}), [code]: num(e.target.value) }))}
+              />
+            </div>
+          ))}
+        </div>
         <div className="grid2" style={{ marginTop: 12 }}>
           {PLANS.map(([code, label]) => (
             <div key={code}>

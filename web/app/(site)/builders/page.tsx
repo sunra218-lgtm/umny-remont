@@ -9,18 +9,18 @@ import { LiteDemo } from "../_ui/lite-demo";
 
 export const metadata: Metadata = {
   title: `Бригадам и мастерам — ${site.brand}`,
-  description: "Заказы на ремонт с деньгами в резерве банка до начала этапа. Выплата после подписи акта, понятная приёмка по техкартам.",
+  description: "Строительным компаниям и бригадам: витрина в маркетплейсе с ценой за м², свой прайс работ, клиенты из дизайн-проектов заказчиков. Договор и оплата — напрямую.",
 };
 
 const PAY_FLOW = [
-  { t: "Смета утверждена заказчиком", d: "день 0" },
-  { t: "Деньги этапа зарезервированы в банке", d: "день 0" },
-  { t: "Работа по техкарте, фото каждый день", d: "дни 1–14" },
-  { t: "Приёмка этапа экспертом", d: "день 15" },
-  { t: "Акт подписан — выплата бригаде", d: "день 15" },
+  { t: "Заказчик сделал дизайн-проект", d: "60 м²" },
+  { t: "Смета посчитана по вашему прайсу", d: "1 240 000 ₽" },
+  { t: "Вы в сравнении бригад у заказчика", d: "2-е место" },
+  { t: "Заказчик выбрал вас — договор", d: "напрямую" },
+  { t: "Этапы, отчёты, акты в приложении", d: "4 мес." },
 ];
 
-const ICONS = ["lock", "wallet", "users", "file", "truck", "shield", "phone", "star"];
+const ICONS = ["star", "file", "users", "wallet", "shield", "lock", "phone", "star"];
 
 export default function BuildersPage() {
   return (
@@ -33,28 +33,28 @@ export default function BuildersPage() {
               <span className="dot" /> Набираем бригады и мастеров · {site.region}
             </span>
             <h1>
-              Работайте, <span className="gold">а не ищите клиентов и не выбивайте деньги.</span>
+              Выставьте компанию в маркетплейсе — <span className="gold">клиенты увидят цену своего ремонта по вашему прайсу.</span>
             </h1>
             <p className="sub">
-              Заказчик резервирует деньги этапа <b>до начала работ</b>. Сдали этап — <b>выплата после подписи акта</b>. Заказы приводит
-              платформа, материалы привозит менеджер.
+              Витрина с <b>ценой за м²</b>, ваш <b>прайс работ</b> в системе, сметы и акты бесплатно на объектах заказчиков. Договор и оплата —
+              напрямую с заказчиком, процент со сметы мы не берём.
             </p>
             <div className="cta-row">
-              <ScrollButton to="zayavka" className="btn btn-gold" cta="builders-hero-lead">
-                Стать подрядчиком
-              </ScrollButton>
+              <a href="/join" className="btn btn-gold" data-cta="builders-hero-join">
+                Зарегистрировать компанию
+              </a>
               <ScrollButton to="app" className="btn btn-ghost" cta="builders-hero-app">
                 Посмотреть приложение
               </ScrollButton>
             </div>
             <div className="hero-facts">
               <div>
-                <b>Деньги в резерве</b>
-                <span>до старта этапа</span>
+                <b>Цена за м²</b>
+                <span>на витрине маркетплейса</span>
               </div>
               <div>
-                <b>Без рекламы</b>
-                <span>заказы от платформы</span>
+                <b>Ваш прайс</b>
+                <span>в сметах заказчиков</span>
               </div>
               <div>
                 <b>{site.builderFeeShort}</b>
@@ -64,10 +64,10 @@ export default function BuildersPage() {
           </div>
           <div className="panel">
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-              <span className="demo-note">Этап «Электрика» · пример</span>
-              <span className="badge green">деньги в резерве</span>
+              <span className="demo-note">Как к вам приходит клиент · пример</span>
+              <span className="badge green">по вашему прайсу</span>
             </div>
-            <div className="total">420 000 ₽</div>
+            <div className="total">от 9 500 ₽/м²</div>
             {PAY_FLOW.map((p, i) => (
               <div className="kv" key={p.t}>
                 <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
@@ -79,7 +79,7 @@ export default function BuildersPage() {
                 <span>{p.d}</span>
               </div>
             ))}
-            <p className="note">Деньги заказчика лежат в банке с первого дня этапа. После подписи акта их не нужно «выбивать».</p>
+            <p className="note">Заказчик сравнивает бригады по цене своего ремонта, а не по обещаниям. Ваша цена за м² и прайс работают на вас.</p>
           </div>
         </div>
       </section>
@@ -108,7 +108,7 @@ export default function BuildersPage() {
         <div className="wrap">
           <div className="head reveal">
             <span className="eyebrow">Как это работает</span>
-            <h2>От заявки до выплаты</h2>
+            <h2>От регистрации до клиента</h2>
           </div>
           <div className="steps reveal" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
             {builderSteps.map((s) => (
@@ -177,9 +177,12 @@ export default function BuildersPage() {
       <section className="block light" id="zayavka">
         <div className="wrap final">
           <div className="reveal">
-            <span className="eyebrow">Заявка</span>
+            <span className="eyebrow">Регистрация</span>
             <h2>Станьте подрядчиком платформы</h2>
-            <p className="lead">Оставьте телефон и специализацию. Менеджер перезвонит, расскажет условия и пригласит на проверку.</p>
+            <p className="lead">
+              Зарегистрируйте компанию сами за пару минут: <a href="/join">moonra.pro/join</a>. Или оставьте телефон — менеджер перезвонит и
+              поможет.
+            </p>
           </div>
           <div className="reveal">
             <LeadForm audience="builder" submitLabel="Отправить заявку" />

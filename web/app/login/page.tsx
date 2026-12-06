@@ -27,7 +27,14 @@ export default function LoginPage() {
   const [resendIn, setResendIn] = useState(0);
 
   useEffect(() => {
-    if (!loading && me) router.replace(me.is_platform_admin ? "/admin" : "/objects");
+    if (loading || !me) return;
+    const next = sessionStorage.getItem("after_login");
+    if (next && next.startsWith("/") && !next.startsWith("//")) {
+      sessionStorage.removeItem("after_login");
+      router.replace(next);
+      return;
+    }
+    router.replace(me.is_platform_admin ? "/admin" : "/objects");
   }, [loading, me, router]);
 
   useEffect(() => {
