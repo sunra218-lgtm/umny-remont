@@ -37,6 +37,7 @@ from app.models import (
     ServiceOrder,
     Stage,
 )
+from app.modules.ai import limits as ai_limits
 from app.modules.ai import llm
 from app.modules.ai import settings as ai_settings
 from app.modules.ai.privacy import forget_names, scrub
@@ -888,6 +889,7 @@ async def chat(object_id: uuid.UUID, body: ChatIn, current: Auth, db: DbSession)
     system = _system(step, j, ctx)
     data = f"{j.text}\n{ctx}"
     ai = await ai_settings.load(db)
+    await ai_limits.check_mira(db, ai, object_id, current.id)
     try:
         reply = await llm.complete(ai, system, history)
         text, by = reply.text, reply.by

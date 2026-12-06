@@ -32,7 +32,13 @@ class Settings(BaseSettings):
     # В режиме разработки код из СМС возвращается в ответе API и показывается на экране.
     otp_debug: bool = False
 
-    sms_provider: Literal["console"] = "console"
+    # console — СМС только пишутся в журнал сервера (разработка, тестовый стенд);
+    # smsru — SMS.ru. API_ID берётся в кабинете sms.ru, имя отправителя — после его
+    # одобрения в кабинете (пусто — общее имя SMS.ru).
+    sms_provider: Literal["console", "smsru"] = "console"
+    smsru_api_id: str | None = None
+    sms_sender: str | None = None
+    sms_timeout_s: float = 15.0
 
     cookie_secure: bool = False
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
@@ -180,15 +186,17 @@ class Settings(BaseSettings):
                 raise ValueError("OTP_DEBUG нельзя включать в prod")
             if not self.cookie_secure:
                 raise ValueError("В prod COOKIE_SECURE должен быть true")
-            if self.bank_backend == "tbank" and not all(
-                (
-                    self.tbank_terminal_key,
-                    self.tbank_password,
-                    self.tbank_payout_terminal_key,
-                    self.tbank_payout_password,
-                )
+            if self.sms_provider == "console":
+                raise ValueError("В prod нужен СМС-шлюз: SMS_PROVIDER=smsru и SMSRU_API_ID")
+            if self.sms_provider == "smsru" and not self.smsru_api_id:
+                raise ValueError("Для SMS.ru нужен SMSRU_API_ID")
+            # Модели «сервис без взаиморасчётов» хватает терминала оплаты услуг: выплаты
+            # (безопасная сделка) нужны, только если платформа проводит деньги за работы.
+            if self.bank_backend == "tbank" and not (
+                (self.tbank_terminal_key and self.tbank_password)
+                or (self.tbank_charge_terminal_key and self.tbank_charge_password)
             ):
-                raise ValueError("Для Т-Банка нужны ключи обоих терминалов (TBANK_*)")
+                raise ValueError("Для Т-Банка нужен ключ терминала оплаты (TBANK_*)")
             if self.bank_webhook_secret == DEV_BANK_SECRET or len(self.bank_webhook_secret) < 32:
                 raise ValueError("В prod нужен собственный BANK_WEBHOOK_SECRET от 32 символов")
             if not self.public_base_url.startswith("https://"):

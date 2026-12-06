@@ -36,6 +36,7 @@ from app.domain.design import (
 )
 from app.models import DesignMaterial, DesignProject, DesignRender, Organization, StoreFeed
 from app.models.enums import OrgRole
+from app.modules.ai import limits as ai_limits
 from app.modules.ai import privacy
 from app.modules.ai import settings as ai_settings
 from app.modules.catalog.pricelists import org_name
@@ -902,7 +903,8 @@ async def order_renders(
     only = body.room_key if body else None
     if only is not None and only not in {r["key"] for r in p.rooms}:
         raise Problem(404, "room-not-found", "Такого помещения нет в проекте")
-    if not ai_settings.image_chain(await ai_settings.load(db)):
+    ai_cfg = await ai_settings.load(db)
+    if not ai_settings.image_chain(ai_cfg):
         raise Problem(409, "renderer-off", "Нейросеть для картинок не подключена")
     existing = {
         r.room_key
@@ -916,11 +918,14 @@ async def order_renders(
             )
         ).scalars()
     }
+    todo = [
+        Room(**r)
+        for r in p.rooms
+        if r["key"] not in existing and (only is None or r["key"] == only)
+    ]
+    await ai_limits.check_images(db, ai_cfg, object_id, len(todo))
     mats = {str(m.id): m for m in await service.active_materials(db)}
-    for r in p.rooms:
-        room = Room(**r)
-        if room.key in existing or (only is not None and room.key != only):
-            continue
+    for room in todo:
         brief = service.room_brief(p, room, mats)
         db.add(
             DesignRender(

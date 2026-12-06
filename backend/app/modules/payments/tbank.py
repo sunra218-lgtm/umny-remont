@@ -144,12 +144,14 @@ class TBankGateway:
 
     def _acq(self) -> tuple[str, str, str]:
         s = get_settings()
-        assert s.tbank_terminal_key and s.tbank_password
+        if not (s.tbank_terminal_key and s.tbank_password):
+            raise TBankError("not-configured", "Терминал безопасной сделки не подключён")
         return s.tbank_api_url, s.tbank_terminal_key, s.tbank_password
 
     def _e2c(self) -> tuple[str, str, str]:
         s = get_settings()
-        assert s.tbank_payout_terminal_key and s.tbank_payout_password
+        if not (s.tbank_payout_terminal_key and s.tbank_payout_password):
+            raise TBankError("not-configured", "Терминал выплат не подключён")
         return s.tbank_payout_api_url, s.tbank_payout_terminal_key, s.tbank_payout_password
 
     def _charge(self) -> tuple[str, str, str]:

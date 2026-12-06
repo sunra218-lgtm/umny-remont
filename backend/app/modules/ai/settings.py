@@ -41,6 +41,14 @@ class AiSettings(BaseModel):
         default="gpt-4o-mini", min_length=1, max_length=80, pattern=r"^[A-Za-z0-9._:/-]+$"
     )
     flux_model: str = MODEL
+    # Потолок расхода на нейросети. Выключатель в админке «Нейросети»; по умолчанию включён.
+    limits_on: bool = True
+    # Картинок комнат на один объект за 30 дней (перерисовки после правок тоже считаются).
+    images_per_object_month: int = Field(default=30, ge=1, le=1000)
+    # Картинок на всю платформу за 30 дней — общий потолок счёта у туннеля.
+    images_platform_month: int = Field(default=3000, ge=1, le=1_000_000)
+    # Вопросов Мире от одного человека по одному объекту за сутки.
+    mira_per_user_day: int = Field(default=60, ge=1, le=10_000)
     _tunnel: "Tunnel" = PrivateAttr(default_factory=lambda: Tunnel())
 
 

@@ -12,6 +12,7 @@ from app.core.protection import RateLimitMiddleware, SecurityHeadersMiddleware
 from app.core.redis import get_redis
 from app.modules.acts.router import router as acts_router
 from app.modules.admin.kpi import router as kpi_router
+from app.modules.admin.readiness import router as readiness_router
 from app.modules.admin.router import router as admin_router
 from app.modules.ai.router import router as ai_router
 from app.modules.auth.links import router as links_router
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
     api.include_router(orgs_router)
     api.include_router(admin_router)
     api.include_router(kpi_router)
+    api.include_router(readiness_router)
     api.include_router(objects_router)
     api.include_router(object_modules_router)
     api.include_router(crew_router)

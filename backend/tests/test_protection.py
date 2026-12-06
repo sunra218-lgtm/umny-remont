@@ -14,6 +14,8 @@ GOOD_PROD = {
     "cookie_secure": True,
     "bank_webhook_secret": "y" * 40,
     "public_base_url": "https://umny-remont.ru",
+    "sms_provider": "smsru",
+    "smsru_api_id": "api",
 }
 
 
@@ -57,6 +59,7 @@ def test_prod_settings_guard() -> None:
         {"otp_debug": True},
         {"bank_webhook_secret": "dev-bank-webhook-secret"},
         {"public_base_url": "http://umny-remont.ru"},
+        {"sms_provider": "console"},
     ):
         with pytest.raises(ValidationError):
             Settings(**{**GOOD_PROD, **bad})  # type: ignore[arg-type]
