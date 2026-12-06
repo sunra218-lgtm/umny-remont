@@ -113,6 +113,7 @@ class ContractorCard(BaseModel):
     cover_url: str | None
     vip: bool = False
     works_count: int = 0
+    price_m2_kop: int | None = None
 
 
 class PortfolioOut(BaseModel):
@@ -245,6 +246,7 @@ async def _cards(
                 cover_url=signed_file_url("portfolio", cover, viewer) if cover else None,
                 vip=org.vip_at is not None,
                 works_count=works.get(org.id, 0),
+                price_m2_kop=p.price_m2_kop if p else None,
             )
         )
     return out
@@ -352,6 +354,7 @@ async def specialists(
                     vip=c.vip,
                     accepts=c.accepts_tasks,
                     since_year=c.since_year,
+                    price_m2_kop=c.price_m2_kop,
                 )
             )
     if category in (None, "designer") and not work_type:
@@ -508,6 +511,8 @@ class ProfileIn(BaseModel):
     specializations: list[str] = Field(default_factory=list, max_length=30)
     team_size: int | None = Field(default=None, ge=1, le=1000)
     since_year: int | None = Field(default=None, ge=1950, le=2100)
+    # Цена работ за м² «от», копейки: 100 ₽ – 1 млн ₽ за м².
+    price_m2_kop: int | None = Field(default=None, ge=10_000, le=100_000_000)
     accepts_tasks: bool = True
 
 
@@ -538,7 +543,11 @@ async def put_profile(
         action="contractor.profile_updated",
         actor_id=current.id,
         ip=client_ip(request),
-        new={"display_name": body.display_name, "kind": body.kind},
+        new={
+            "display_name": body.display_name,
+            "kind": body.kind,
+            "price_m2_kop": body.price_m2_kop,
+        },
     )
     await db.commit()
     return await _contractor_out(db, org, current)

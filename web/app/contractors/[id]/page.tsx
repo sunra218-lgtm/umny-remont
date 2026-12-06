@@ -101,12 +101,18 @@ function ProfileForm({ c, onSaved, onCancel }: { c: ContractorFull; onSaved: (c:
   const [types, setTypes] = useState(c.specializations);
   const [team, setTeam] = useState(c.team_size ? String(c.team_size) : "");
   const [since, setSince] = useState(c.since_year ? String(c.since_year) : "");
+  const [priceM2, setPriceM2] = useState(c.price_m2_kop ? String(c.price_m2_kop / 100) : "");
   const [accepts, setAccepts] = useState(c.accepts_tasks);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const priceKop = priceM2.trim() ? parseRub(priceM2) : null;
+    if (priceM2.trim() && (priceKop === null || priceKop < 10_000)) {
+      setError("Цена за м² — сумма в рублях, от 100, например 9 500");
+      return;
+    }
     try {
       onSaved(
         await api<ContractorFull>(`/contractors/${c.org_id}/profile`, {
@@ -119,6 +125,7 @@ function ProfileForm({ c, onSaved, onCancel }: { c: ContractorFull; onSaved: (c:
             specializations: types,
             team_size: team ? Number(team) : null,
             since_year: since ? Number(since) : null,
+            price_m2_kop: priceKop,
             accepts_tasks: accepts,
           },
         }),
@@ -159,6 +166,11 @@ function ProfileForm({ c, onSaved, onCancel }: { c: ContractorFull; onSaved: (c:
           <input id="pf-since" inputMode="numeric" maxLength={4} value={since} onChange={(e) => setSince(e.target.value.replace(/\D/g, ""))} />
         </div>
       </div>
+      <label htmlFor="pf-price">Цена работ за м², от, ₽</label>
+      <input id="pf-price" inputMode="decimal" value={priceM2} placeholder="9 500" onChange={(e) => setPriceM2(e.target.value)} />
+      <p className="muted small">
+        Ремонт под ключ без материалов. Заказчики видят её в каталоге. Точную цену объекта система считает по вашему прайсу работ.
+      </p>
       <label className="check">
         <input type="checkbox" checked={accepts} onChange={(e) => setAccepts(e.target.checked)} />
         <span>Получать заказы с маркетплейса</span>

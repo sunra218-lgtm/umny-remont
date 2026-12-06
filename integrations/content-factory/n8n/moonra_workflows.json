@@ -944,7 +944,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\nconst lang=p.lang||'ru'; const hz=b.orientation==='horizontal'; const ori=hz?'horizontal 16:9':'vertical 9:16'; const vw=hz?'горизонтальных (YouTube, сайт)':'вертикальных (TikTok, Reels, Shorts)';\nconst say=b.voice===false?'закадровый текст 35-50 слов короткими фразами до 6 слов: голоса не будет, текст пойдёт субтитрами поверх кадров':'закадровый текст 40-55 слов (~20 секунд)';\nconst fmt=' Верни ТОЛЬКО JSON {\"title\": до 60 символов, \"caption\": подпись 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": '+say+' на языке '+lang+', без эмодзи, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, '+ori+', photorealistic, no text, no people faces, \"motion_prompt\": английский короткий промпт плавного движения камеры}}. Все тексты (title, caption, hashtags, narration) на языке '+lang+'.';\nlet sys, user;\nif(b.kind==='design'){\n sys='Ты сценарист короткого '+(hz?'горизонтального':'вертикального')+' ролика-презентации дизайн-проекта квартиры для заказчика. Спокойный тёплый тон, показываем будущий интерьер: стиль, комнаты, материалы и цвета отделки. Без цен, без имён и адресов. '+'Правила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре.'+fmt;\n user='Проект: '+JSON.stringify({style:b.style, rooms:b.rooms})+(b.images&&b.images.length?'. Будет '+b.images.length+' готовых картинок комнат, сцены строго в этом порядке: '+JSON.stringify(b.images.map(i=>i.room_type))+'. Для каждой сцены motion_prompt — плавный проход камеры по этой комнате; image_prompt всё равно напиши.':'');\n} else {\n const who={clients:'заказчикам: ремонт под ключ с контролем и оплатой за принятое', builders:'бригадам и мастерам: заказы и честная оплата после приёмки', partners:'партнёрам: дизайнерам, экспертам, магазинам', app:'про приложение и личный кабинет moonra'}[b.audience]||'заказчикам';\n const cta={clients:'moonra.pro', builders:'moonra.pro/builders', partners:'moonra.pro/partners', app:'moonra.pro'}[b.audience]||'moonra.pro';\n sys='Ты сценарист рекламных '+vw+' роликов для бренда moonra.\\n\\nО moonra:\\n'+(p.brand||'')+'\\n\\nПравила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре. Первая фраза — зацепка, последняя — призыв перейти на '+cta+'.'+fmt;\n user='Ролик '+who+'.'+(b.market?' Рынок: '+b.market+'.':'')+(b.idea?' Идея: '+b.idea:'');\n}\nreturn [{json:{llm_body:{model:'google/gemini-3.8-flash',response_format:{type:'json_object'},messages:[{role:'system',content:sys},{role:'user',content:user}]}}}];"
+     "jsCode": "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\nconst lang=p.lang||'ru'; const hz=b.orientation==='horizontal'; const ori=hz?'horizontal 16:9':'vertical 9:16'; const vw=hz?'горизонтальных (YouTube, сайт)':'вертикальных (TikTok, Reels, Shorts)';\nconst say=b.voice===false?'закадровый текст 35-50 слов короткими фразами до 6 слов: голоса не будет, текст пойдёт субтитрами поверх кадров':'закадровый текст 40-55 слов (~20 секунд)';\nconst fmt=' Верни ТОЛЬКО JSON {\"title\": до 60 символов, \"caption\": подпись 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": '+say+' на языке '+lang+', без эмодзи, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, '+ori+', photorealistic, no text, no people faces, \"motion_prompt\": английский короткий промпт плавного движения камеры}}. Все тексты (title, caption, hashtags, narration) на языке '+lang+'.';\nlet sys, user;\nif(b.kind==='design'){\n sys='Ты сценарист короткого '+(hz?'горизонтального':'вертикального')+' ролика-презентации дизайн-проекта квартиры для заказчика. Спокойный тёплый тон, показываем будущий интерьер: стиль, комнаты, материалы и цвета отделки. Без цен, без имён и адресов. '+'Правила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре.'+fmt;\n user='Проект: '+JSON.stringify({style:b.style, rooms:b.rooms})+(b.images&&b.images.length?'. Будет '+b.images.length+' готовых картинок комнат, сцены строго в этом порядке: '+JSON.stringify(b.images.map(i=>i.room_type))+'. Для каждой сцены motion_prompt — плавный проход камеры по этой комнате; image_prompt всё равно напиши.':'');\n} else {\n const who={clients:'заказчикам: дизайн, смета, материалы, отчёты, акты и приёмщик; платят строителю напрямую после акта', builders:'строителям: бесплатные смета, отчёты и акты на объектах заказчика', partners:'партнёрам: риэлторам, приёмщикам, магазинам', app:'про приложение и личный кабинет moonra'}[b.audience]||'заказчикам';\n const cta={clients:'moonra.pro', builders:'moonra.pro/builders', partners:'moonra.pro/partners', app:'moonra.pro'}[b.audience]||'moonra.pro';\n sys='Ты сценарист рекламных '+vw+' роликов для бренда moonra.\\n\\nО moonra:\\n'+(p.brand||'')+'\\n\\nПравила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре. Первая фраза — зацепка, последняя — призыв перейти на '+cta+'.'+fmt;\n user='Ролик '+who+'.'+(b.market?' Рынок: '+b.market+'.':'')+(b.idea?' Идея: '+b.idea:'');\n}\nreturn [{json:{llm_body:{model:'google/gemini-3.8-flash',response_format:{type:'json_object'},messages:[{role:'system',content:sys},{role:'user',content:user}]}}}];"
     },
     "name": "Prompt",
     "type": "n8n-nodes-base.code",
@@ -1667,7 +1667,7 @@
    {
     "parameters": {
      "operation": "executeQuery",
-     "query": "SELECT setting_num('videos_per_day')::int AS n, (SELECT COALESCE(json_agg(title),'[]') FROM (SELECT title FROM projects ORDER BY created_at DESC LIMIT 60) t) AS recent, to_char(NOW() AT TIME ZONE 'Europe/Moscow','YYYY-MM-DD\"T\"HH24MI') AS run, (SELECT COALESCE(json_agg(row_to_json(pl) ORDER BY pl.slot),'[]') FROM (SELECT id, slot, rubric, goal, title, hook, cta, cta_code, language   FROM moonra_plan WHERE plan_date = (NOW() AT TIME ZONE 'Europe/Moscow')::date AND project_id IS NULL ORDER BY slot) pl) AS plan, (SELECT value FROM settings WHERE key='moonra_brand') AS brand, COALESCE((SELECT value FROM settings WHERE key='moonra_utm_campaign'),'moonra') AS utm",
+     "query": "SELECT setting_num('videos_per_day')::int AS n, (SELECT COALESCE(json_agg(title),'[]') FROM (SELECT title FROM projects ORDER BY created_at DESC LIMIT 60) t) AS recent, to_char(NOW() AT TIME ZONE 'Europe/Moscow','YYYY-MM-DD\"T\"HH24MI') AS run, (SELECT COALESCE(json_agg(row_to_json(pl) ORDER BY pl.slot),'[]') FROM (SELECT id, slot, rubric, goal, title, hook, cta, cta_code, language, audience, plot, voiceover   FROM moonra_plan WHERE plan_date = (NOW() AT TIME ZONE 'Europe/Moscow')::date AND project_id IS NULL ORDER BY slot) pl) AS plan, (SELECT value FROM settings WHERE key='moonra_brand') AS brand, COALESCE((SELECT value FROM settings WHERE key='moonra_utm_campaign'),'moonra') AS utm",
      "options": {}
     },
     "name": "Settings",
@@ -1803,7 +1803,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const q=(v)=>{const s=String(v??'');const t='$z'+Math.random().toString(36).slice(2,8)+'$';return t+s+t;};\nconst raw=$input.first().json.choices[0].message.content;\nconst v=JSON.parse(raw.replace(/^```json\\s*|```$/g,'')).videos||[];\nconst a=$('Reserve LLM SQL').first().json; const plan=a.plan||[]; const byId={}; plan.forEach(p=>byId[p.id]=p);\nconst res=$('Reserve LLM').first().json.reservation_id;\nconst ok=v.filter(x=>x&&x.title&&x.narration&&Array.isArray(x.scenes)&&x.scenes.length>=4);\nif(!ok.length) throw new Error('LLM не вернул валидных сценариев');\nconst used=new Set();\nconst pathFor=(p)=>p.cta_code==='P1'?'builders/':(p.cta_code==='P2'?'partners/':'');\nconst rows=ok.map(x=>{let p=byId[parseInt(x.plan_id)]; if(p&&used.has(p.id)) p=null; if(p) used.add(p.id);\n const lang=p?(p.language||'ru'):'ru';\n const brief=p?{plan_id:p.id, slot:p.slot, rubric:p.rubric, goal:p.goal, cta:p.cta, link:'moonra.pro/'+pathFor(p)+'?utm_source={площадка}&utm_medium=social&utm_campaign='+a.utm}:null;\n const caption=p&&!String(x.caption||'').startsWith(p.cta)?p.cta+'\\n\\n'+(x.caption||''):x.caption;\n return `(${q(x.title.slice(0,250))}, ${q(caption)}, ${q(x.hashtags)}, ${q(JSON.stringify({narration:x.narration,scenes:x.scenes.slice(0,4),voice:'Rachel',lang}))}, 'ready', date_trunc('week', NOW())::date, ${p?\"'ad'\":\"'overview'\"}, ${q(lang)}, ${p?p.id:'NULL'}, ${brief?q(JSON.stringify(brief))+'::jsonb':'NULL'})`;}).join(',');\nreturn [{json:{sql_commit:`SELECT budget_commit(${res}) AS committed`, sql:`WITH ins AS (INSERT INTO projects (title, caption, hashtags, script_text, status, week_plan, content_mode, lang, plan_id, brief) VALUES ${rows} RETURNING id, title, plan_id), upd AS (UPDATE moonra_plan m SET project_id=ins.id FROM ins WHERE m.id=ins.plan_id RETURNING m.id) SELECT ins.id AS project_id, ins.title, (SELECT count(*) FROM upd) AS planned FROM ins`}}];"
+     "jsCode": "const q=(v)=>{const s=String(v??'');const t='$z'+Math.random().toString(36).slice(2,8)+'$';return t+s+t;};\nconst raw=$input.first().json.choices[0].message.content;\nconst v=JSON.parse(raw.replace(/^```json\\s*|```$/g,'')).videos||[];\nconst a=$('Reserve LLM SQL').first().json; const plan=a.plan||[]; const byId={}; plan.forEach(p=>byId[p.id]=p);\nconst res=$('Reserve LLM').first().json.reservation_id;\nconst ok=v.filter(x=>x&&x.title&&x.narration&&Array.isArray(x.scenes)&&x.scenes.length>=4);\nif(!ok.length) throw new Error('LLM не вернул валидных сценариев');\nconst used=new Set();\nconst pathFor=(p)=>p.cta_code==='P1'?'builders/':(['P2','P3'].includes(p.cta_code)?'partners/':'');\nconst rows=ok.map(x=>{let p=byId[parseInt(x.plan_id)]; if(p&&used.has(p.id)) p=null; if(p) used.add(p.id);\n const lang=p?(p.language||'ru'):'ru';\n const brief=p?{plan_id:p.id, slot:p.slot, rubric:p.rubric, goal:p.goal, cta:p.cta, link:'moonra.pro/'+pathFor(p)+'?utm_source={площадка}&utm_medium=social&utm_campaign='+a.utm}:null;\n const caption=p&&!String(x.caption||'').startsWith(p.cta)?p.cta+'\\n\\n'+(x.caption||''):x.caption;\n return `(${q(x.title.slice(0,250))}, ${q(caption)}, ${q(x.hashtags)}, ${q(JSON.stringify({narration:x.narration,scenes:x.scenes.slice(0,4),voice:'Rachel',lang}))}, 'ready', date_trunc('week', NOW())::date, ${p?\"'ad'\":\"'overview'\"}, ${q(lang)}, ${p?p.id:'NULL'}, ${brief?q(JSON.stringify(brief))+'::jsonb':'NULL'})`;}).join(',');\nreturn [{json:{sql_commit:`SELECT budget_commit(${res}) AS committed`, sql:`WITH ins AS (INSERT INTO projects (title, caption, hashtags, script_text, status, week_plan, content_mode, lang, plan_id, brief) VALUES ${rows} RETURNING id, title, plan_id), upd AS (UPDATE moonra_plan m SET project_id=ins.id FROM ins WHERE m.id=ins.plan_id RETURNING m.id) SELECT ins.id AS project_id, ins.title, (SELECT count(*) FROM upd) AS planned FROM ins`}}];"
     },
     "name": "Projects SQL",
     "type": "n8n-nodes-base.code",
@@ -1913,7 +1913,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const a=$('Reserve LLM SQL').first().json; const plan=a.plan||[];\nconst sys=`Ты сценарист коротких вертикальных роликов для TikTok, Reels, Shorts и Telegram. Ролики делаем для бренда moonra.\\n\\nО moonra:\\n${a.brand}\\n\\nПравила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре.\\n\\nВерни ТОЛЬКО JSON {\"videos\":[...]} ровно с N объектами. Каждый: {\"plan_id\": id строки плана или null, \"title\": заголовок до 60 символов, \"caption\": подпись к публикации 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": закадровый текст 40-55 слов (~20 секунд), живой, без эмодзи и хештегов, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, vertical 9:16, photorealistic, natural light, no text, no people faces; все 4 сцены в одном стиле одной квартиры, \"motion_prompt\": английский короткий промпт плавного движения камеры} }.`;\nlet user='N = '+a.n+'.';\nif(plan.length){user+='\\n\\nПервые '+plan.length+' ролика — строго по строкам контент-плана, в том же порядке. Для каждого: plan_id = id строки; тема = title; первая фраза narration = hook дословно или очень близко; последняя фраза narration = cta дословно; caption начинается с cta. Язык ролика = language. Рубрика и цель подсказывают тон: Клиенты — спокойствие и контроль, Партнёры — честный договор и поток заказов.\\nСтроки плана: '+JSON.stringify(plan.map(p=>({id:p.id,rubric:p.rubric,goal:p.goal,title:p.title,hook:p.hook,cta:p.cta,language:p.language})));}\nif(a.n>plan.length){user+='\\n\\nОстальные '+(a.n-plan.length)+' — свободные темы на русском (plan_id = null): советы, ошибки ремонта, до/после, материалы, планировка, бюджетные решения. Последняя фраза: «Рассчитайте ремонт за 2 минуты на moonra.pro». Недавние темы (не повторять): '+JSON.stringify(a.recent);}\nreturn [{json:{llm_body:{model:'google/gemini-3.8-flash',response_format:{type:'json_object'},messages:[{role:'system',content:sys},{role:'user',content:user}]}}}];"
+     "jsCode": "const a=$('Reserve LLM SQL').first().json; const plan=a.plan||[];\nconst sys=`Ты сценарист коротких вертикальных роликов для TikTok, Reels, Shorts и Telegram. Ролики делаем для бренда moonra.\\n\\nО moonra:\\n${a.brand}\\n\\nПравила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре.\\n\\nВерни ТОЛЬКО JSON {\"videos\":[...]} ровно с N объектами. Каждый: {\"plan_id\": id строки плана или null, \"title\": заголовок до 60 символов, \"caption\": подпись к публикации 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": закадровый текст 40-55 слов (~20 секунд), живой, без эмодзи и хештегов, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, vertical 9:16, photorealistic, natural light, no text, no people faces; все 4 сцены в одном стиле одной квартиры, \"motion_prompt\": английский короткий промпт плавного движения камеры} }.`;\nlet user='N = '+a.n+'.';\nif(plan.length){user+='\\n\\nПервые '+plan.length+' ролика — строго по строкам контент-плана, в том же порядке. Для каждого: plan_id = id строки; тема = title; первая фраза narration = hook дословно или очень близко; последняя фраза narration = cta дословно; caption начинается с cta. Язык ролика = language. Рубрика и аудитория подсказывают тон: заказчики — спокойствие и контроль, строители — бесплатные инструменты и защита актом, риэлторы — польза для показов и вознаграждение, приёмщики — работа на выездах. Если в строке есть plot (кадры через «/») — 4 сцены строго по нему, без лиц людей. Если есть voiceover — это основа narration: сохрани смысл и факты, сократи до 40-55 слов, не добавляй новых обещаний и цифр.\\nСтроки плана: '+JSON.stringify(plan.map(p=>({id:p.id,rubric:p.rubric,goal:p.goal,audience:p.audience,title:p.title,hook:p.hook,plot:p.plot,voiceover:p.voiceover,cta:p.cta,language:p.language})));}\nif(a.n>plan.length){user+='\\n\\nОстальные '+(a.n-plan.length)+' — свободные темы на русском (plan_id = null): советы, ошибки ремонта, до/после, материалы, планировка, бюджетные решения. Последняя фраза: «Рассчитайте ремонт бесплатно на moonra.pro». Недавние темы (не повторять): '+JSON.stringify(a.recent);}\nreturn [{json:{llm_body:{model:'google/gemini-3.8-flash',response_format:{type:'json_object'},messages:[{role:'system',content:sys},{role:'user',content:user}]}}}];"
     },
     "name": "Prompt",
     "type": "n8n-nodes-base.code",
@@ -2091,6 +2091,1265 @@
        "index": 0
       }
      ]
+    ]
+   }
+  },
+  "active": false,
+  "settings": {
+   "executionOrder": "v1",
+   "timezone": "Europe/Moscow",
+   "errorWorkflow": "w99studioerror01"
+  }
+ },
+ {
+  "id": "p6moonrapublish1",
+  "name": "P6 moonra: публикация в соцсети",
+  "nodes": [
+   {
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "minutes",
+        "minutesInterval": 10
+       }
+      ]
+     }
+    },
+    "name": "Каждые 10 минут",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1.2,
+    "position": [
+     0,
+     0
+    ]
+   },
+   {
+    "parameters": {
+     "operation": "executeQuery",
+     "query": "WITH cfg AS (\n  SELECT COALESCE(setting_num('publish_enabled'),0)=1 AS on_,\n         COALESCE(setting_num('publish_auto_approve'),0)=1 AS auto,\n         string_to_array(replace(COALESCE((SELECT value FROM settings WHERE key='publish_channels'),''),' ',''),',') AS ch\n), due AS (\n  SELECT p.id FROM projects p JOIN moonra_plan m ON m.project_id = p.id CROSS JOIN cfg\n  WHERE cfg.on_ AND p.final_video_url IS NOT NULL\n    AND (p.status = 'approved' OR (cfg.auto AND p.status = 'review'))\n    AND ((m.plan_date + m.slot::time) AT TIME ZONE 'Europe/Moscow') <= NOW()\n    AND GREATEST((m.plan_date + m.slot::time) AT TIME ZONE 'Europe/Moscow', p.approved_at) > NOW() - INTERVAL '12 hours'\n), ins AS (\n  INSERT INTO moonra_publications (project_id, channel, status)\n  SELECT due.id, c, 'working' FROM due CROSS JOIN cfg CROSS JOIN unnest(cfg.ch) c\n  WHERE c IN ('telegram','vk','youtube','instagram')\n  ON CONFLICT (project_id, channel) DO NOTHING\n  RETURNING id, project_id, channel, external_id, attempts\n), upd AS (\n  UPDATE moonra_publications u SET status = 'working', updated_at = NOW()\n  WHERE u.id IN (\n    SELECT x.id FROM moonra_publications x CROSS JOIN cfg\n    WHERE cfg.on_ AND x.channel = ANY(cfg.ch) AND x.attempts < 5\n      AND (x.status = 'pending'\n        OR (x.status = 'processing' AND x.updated_at < NOW() - INTERVAL '4 minutes')\n        OR (x.status = 'working' AND x.updated_at < NOW() - INTERVAL '40 minutes'))\n    ORDER BY x.id LIMIT 8)\n  RETURNING u.id, u.project_id, u.channel, u.external_id, u.attempts\n), w AS (SELECT * FROM ins UNION ALL SELECT * FROM upd)\nSELECT w.id AS pub_id, w.channel, w.external_id, w.attempts, p.title, p.caption, p.hashtags, p.final_video_url AS video, p.brief,\n  (SELECT json_object_agg(key, value) FROM settings WHERE key IN ('tg_channel_id','vk_group_id','vk_token','yt_client_id',\n     'yt_client_secret','yt_refresh_token','yt_privacy','ig_user_id','ig_token','moonra_utm_campaign')) AS s\nFROM w JOIN projects p ON p.id = w.project_id ORDER BY w.id",
+     "options": {}
+    },
+    "name": "Очередь",
+    "type": "n8n-nodes-base.postgres",
+    "typeVersion": 2.5,
+    "position": [
+     220,
+     0
+    ],
+    "credentials": {
+     "postgres": {
+      "id": "pgstudiodb000001",
+      "name": "Studio DB"
+     }
+    }
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const j=$input.item.json; const s=(typeof j.s==='string'?JSON.parse(j.s):j.s)||{};\nconst b=(typeof j.brief==='string'?JSON.parse(j.brief||'null'):j.brief)||{};\nconst ch=j.channel; const src={telegram:'telegram',vk:'vk',youtube:'youtube',instagram:'instagram'}[ch]||ch;\nconst link=b.link?'https://'+String(b.link).replace(/^https?:\\/\\//,'').replace('{площадка}',src):'https://moonra.pro';\nconst title=String(j.title||'moonra').trim(); const cap=String(j.caption||'').trim(); const tags=String(j.hashtags||'').trim();\nconst cut=(t,n)=>t.length>n?t.slice(0,n-1)+'…':t;\nlet text, name=title;\nif(ch==='telegram') text=cut([cap,link,tags].filter(Boolean).join('\\n\\n'),1024);\nelse if(ch==='vk') text=cut([cap,link,tags].filter(Boolean).join('\\n\\n'),5000);\nelse if(ch==='youtube'){ name=cut(title,90)+' #Shorts'; text=cut([cap,link,tags,'#Shorts'].filter(Boolean).join('\\n\\n'),4900); }\nelse text=cut([cap,'moonra.pro',tags].filter(Boolean).join('\\n\\n'),2200);\nconst ytTags=tags.split(/\\s+/).map(t=>t.replace(/^#/,'')).filter(Boolean).slice(0,15);\nconst phase=ch==='instagram'&&j.external_id?'ig_check':(ch==='instagram'?'ig_new':ch);\nreturn {json:{pub_id:j.pub_id, channel:ch, phase, video:j.video, name, text, ytTags, container:j.external_id||null, s}};"
+    },
+    "name": "Подготовка",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     440,
+     0
+    ]
+   },
+   {
+    "parameters": {
+     "rules": {
+      "values": [
+       {
+        "conditions": {
+         "options": {
+          "caseSensitive": true,
+          "leftValue": "",
+          "typeValidation": "strict"
+         },
+         "conditions": [
+          {
+           "id": "telegram",
+           "leftValue": "={{ $json.phase }}",
+           "rightValue": "telegram",
+           "operator": {
+            "type": "string",
+            "operation": "equals"
+           }
+          }
+         ],
+         "combinator": "and"
+        },
+        "renameOutput": true,
+        "outputKey": "telegram"
+       },
+       {
+        "conditions": {
+         "options": {
+          "caseSensitive": true,
+          "leftValue": "",
+          "typeValidation": "strict"
+         },
+         "conditions": [
+          {
+           "id": "vk",
+           "leftValue": "={{ $json.phase }}",
+           "rightValue": "vk",
+           "operator": {
+            "type": "string",
+            "operation": "equals"
+           }
+          }
+         ],
+         "combinator": "and"
+        },
+        "renameOutput": true,
+        "outputKey": "vk"
+       },
+       {
+        "conditions": {
+         "options": {
+          "caseSensitive": true,
+          "leftValue": "",
+          "typeValidation": "strict"
+         },
+         "conditions": [
+          {
+           "id": "youtube",
+           "leftValue": "={{ $json.phase }}",
+           "rightValue": "youtube",
+           "operator": {
+            "type": "string",
+            "operation": "equals"
+           }
+          }
+         ],
+         "combinator": "and"
+        },
+        "renameOutput": true,
+        "outputKey": "youtube"
+       },
+       {
+        "conditions": {
+         "options": {
+          "caseSensitive": true,
+          "leftValue": "",
+          "typeValidation": "strict"
+         },
+         "conditions": [
+          {
+           "id": "ig_new",
+           "leftValue": "={{ $json.phase }}",
+           "rightValue": "ig_new",
+           "operator": {
+            "type": "string",
+            "operation": "equals"
+           }
+          }
+         ],
+         "combinator": "and"
+        },
+        "renameOutput": true,
+        "outputKey": "ig_new"
+       },
+       {
+        "conditions": {
+         "options": {
+          "caseSensitive": true,
+          "leftValue": "",
+          "typeValidation": "strict"
+         },
+         "conditions": [
+          {
+           "id": "ig_check",
+           "leftValue": "={{ $json.phase }}",
+           "rightValue": "ig_check",
+           "operator": {
+            "type": "string",
+            "operation": "equals"
+           }
+          }
+         ],
+         "combinator": "and"
+        },
+        "renameOutput": true,
+        "outputKey": "ig_check"
+       }
+      ]
+     },
+     "options": {}
+    },
+    "name": "Соцсеть",
+    "type": "n8n-nodes-base.switch",
+    "typeVersion": 3.2,
+    "position": [
+     660,
+     0
+    ]
+   },
+   {
+    "parameters": {
+     "operation": "sendVideo",
+     "chatId": "={{ $('Подготовка').item.json.s.tg_channel_id }}",
+     "file": "={{ $('Подготовка').item.json.video }}",
+     "additionalFields": {
+      "caption": "={{ $('Подготовка').item.json.text }}"
+     }
+    },
+    "name": "TG: отправить",
+    "type": "n8n-nodes-base.telegram",
+    "typeVersion": 1.2,
+    "position": [
+     880,
+     -400
+    ],
+    "credentials": {
+     "telegramApi": {
+      "id": "hMvO0vSrVO5R70Y6",
+      "name": "Telegram account"
+     }
+    },
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const m=$input.item.json.result||$input.item.json; const p=$('Подготовка').item.json;\nconst ch=String(p.s.tg_channel_id||'').replace(/^@/,'');\nreturn {json:{pub_id:p.pub_id, external_id:String(m.message_id||''), url:/^[A-Za-z]/.test(ch)&&m.message_id?`https://t.me/${ch}/${m.message_id}`:null}};"
+    },
+    "name": "TG: итог",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1100,
+     -400
+    ]
+   },
+   {
+    "parameters": {
+     "method": "POST",
+     "url": "https://api.vk.com/method/video.save",
+     "options": {
+      "timeout": 300000
+     },
+     "sendBody": true,
+     "contentType": "form-urlencoded",
+     "bodyParameters": {
+      "parameters": [
+       {
+        "name": "group_id",
+        "value": "={{ $('Подготовка').item.json.s.vk_group_id }}"
+       },
+       {
+        "name": "name",
+        "value": "={{ $('Подготовка').item.json.name.slice(0,128) }}"
+       },
+       {
+        "name": "description",
+        "value": "={{ $('Подготовка').item.json.text }}"
+       },
+       {
+        "name": "wallpost",
+        "value": "1"
+       },
+       {
+        "name": "access_token",
+        "value": "={{ $('Подготовка').item.json.s.vk_token }}"
+       },
+       {
+        "name": "v",
+        "value": "5.199"
+       }
+      ]
+     }
+    },
+    "name": "VK: адрес загрузки",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     880,
+     -200
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const r=$input.item.json; if(r.error||!r.response||!r.response.upload_url) throw new Error('VK: '+JSON.stringify(r.error||r).slice(0,300));\nreturn {json:r.response};"
+    },
+    "name": "VK: проверка",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1100,
+     -200
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "method": "GET",
+     "url": "={{ $('Подготовка').item.json.video }}",
+     "options": {
+      "timeout": 300000,
+      "response": {
+       "response": {
+        "responseFormat": "file",
+        "outputPropertyName": "data"
+       }
+      }
+     }
+    },
+    "name": "VK: скачать ролик",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1320,
+     -200
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "method": "POST",
+     "url": "={{ $('VK: проверка').item.json.upload_url }}",
+     "options": {
+      "timeout": 300000
+     },
+     "sendBody": true,
+     "contentType": "multipart-form-data",
+     "bodyParameters": {
+      "parameters": [
+       {
+        "parameterType": "formBinaryData",
+        "name": "video_file",
+        "inputDataFieldName": "data"
+       }
+      ]
+     }
+    },
+    "name": "VK: загрузить",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1540,
+     -200
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const r=$input.item.json; const v=$('VK: проверка').item.json; if(r.error) throw new Error('VK upload: '+JSON.stringify(r.error).slice(0,300));\nconst owner=r.owner_id||v.owner_id, id=r.video_id||v.video_id;\nreturn {json:{pub_id:$('Подготовка').item.json.pub_id, external_id:`${owner}_${id}`, url:`https://vk.com/video${owner}_${id}`}};"
+    },
+    "name": "VK: итог",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1760,
+     -200
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "method": "POST",
+     "url": "https://oauth2.googleapis.com/token",
+     "options": {
+      "timeout": 300000
+     },
+     "sendBody": true,
+     "contentType": "form-urlencoded",
+     "bodyParameters": {
+      "parameters": [
+       {
+        "name": "client_id",
+        "value": "={{ $('Подготовка').item.json.s.yt_client_id }}"
+       },
+       {
+        "name": "client_secret",
+        "value": "={{ $('Подготовка').item.json.s.yt_client_secret }}"
+       },
+       {
+        "name": "refresh_token",
+        "value": "={{ $('Подготовка').item.json.s.yt_refresh_token }}"
+       },
+       {
+        "name": "grant_type",
+        "value": "refresh_token"
+       }
+      ]
+     }
+    },
+    "name": "YT: токен",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     880,
+     0
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "method": "POST",
+     "url": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+     "options": {
+      "timeout": 300000,
+      "response": {
+       "response": {
+        "fullResponse": true
+       }
+      }
+     },
+     "sendHeaders": true,
+     "headerParameters": {
+      "parameters": [
+       {
+        "name": "Authorization",
+        "value": "=Bearer {{ $('YT: токен').item.json.access_token }}"
+       },
+       {
+        "name": "X-Upload-Content-Type",
+        "value": "video/mp4"
+       }
+      ]
+     },
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify({snippet:{title:$('Подготовка').item.json.name, description:$('Подготовка').item.json.text, tags:$('Подготовка').item.json.ytTags, categoryId:'26', defaultLanguage:'ru', defaultAudioLanguage:'ru' }, status:{privacyStatus:($('Подготовка').item.json.s.yt_privacy||'public'), selfDeclaredMadeForKids:false } }) }}"
+    },
+    "name": "YT: начать загрузку",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1100,
+     0
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "method": "GET",
+     "url": "={{ $('Подготовка').item.json.video }}",
+     "options": {
+      "timeout": 300000,
+      "response": {
+       "response": {
+        "responseFormat": "file",
+        "outputPropertyName": "data"
+       }
+      }
+     }
+    },
+    "name": "YT: скачать ролик",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1320,
+     0
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "method": "PUT",
+     "url": "={{ $('YT: начать загрузку').item.json.headers.location }}",
+     "options": {
+      "timeout": 300000
+     },
+     "sendHeaders": true,
+     "headerParameters": {
+      "parameters": [
+       {
+        "name": "Authorization",
+        "value": "=Bearer {{ $('YT: токен').item.json.access_token }}"
+       },
+       {
+        "name": "Content-Type",
+        "value": "video/mp4"
+       }
+      ]
+     },
+     "sendBody": true,
+     "contentType": "binaryData",
+     "inputDataFieldName": "data"
+    },
+    "name": "YT: загрузить",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1540,
+     0
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const r=$input.item.json; if(!r.id) throw new Error('YouTube: '+JSON.stringify(r).slice(0,300));\nreturn {json:{pub_id:$('Подготовка').item.json.pub_id, external_id:r.id, url:'https://youtube.com/shorts/'+r.id}};"
+    },
+    "name": "YT: итог",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1760,
+     0
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "method": "POST",
+     "url": "=https://graph.facebook.com/v23.0/{{ $('Подготовка').item.json.s.ig_user_id }}/media",
+     "options": {
+      "timeout": 300000
+     },
+     "sendBody": true,
+     "contentType": "form-urlencoded",
+     "bodyParameters": {
+      "parameters": [
+       {
+        "name": "media_type",
+        "value": "REELS"
+       },
+       {
+        "name": "video_url",
+        "value": "={{ $('Подготовка').item.json.video }}"
+       },
+       {
+        "name": "caption",
+        "value": "={{ $('Подготовка').item.json.text }}"
+       },
+       {
+        "name": "share_to_feed",
+        "value": "true"
+       },
+       {
+        "name": "access_token",
+        "value": "={{ $('Подготовка').item.json.s.ig_token }}"
+       }
+      ]
+     }
+    },
+    "name": "IG: контейнер",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     880,
+     200
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const r=$input.item.json; if(!r.id) throw new Error('Instagram: '+JSON.stringify(r).slice(0,300));\nreturn {json:{pub_id:$('Подготовка').item.json.pub_id, container:r.id}};"
+    },
+    "name": "IG: ждать",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1100,
+     200
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "method": "GET",
+     "url": "=https://graph.facebook.com/v23.0/{{ $('Подготовка').item.json.container }}",
+     "options": {
+      "timeout": 300000
+     },
+     "sendQuery": true,
+     "queryParameters": {
+      "parameters": [
+       {
+        "name": "fields",
+        "value": "status_code"
+       },
+       {
+        "name": "access_token",
+        "value": "={{ $('Подготовка').item.json.s.ig_token }}"
+       }
+      ]
+     }
+    },
+    "name": "IG: статус",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     880,
+     400
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const st=$input.item.json.status_code; const p=$('Подготовка').item.json;\nif(st==='ERROR'||st==='EXPIRED') throw new Error('Instagram: обработка ролика '+st);\nreturn {json:{pub_id:p.pub_id, container:p.container, ready:st==='FINISHED'}};"
+    },
+    "name": "IG: готов?",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1100,
+     400
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose"
+      },
+      "conditions": [
+       {
+        "id": "c1",
+        "leftValue": "={{ $json.ready }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ],
+      "combinator": "and"
+     },
+     "options": {}
+    },
+    "name": "Готов к публикации?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2,
+    "position": [
+     1320,
+     400
+    ]
+   },
+   {
+    "parameters": {
+     "method": "POST",
+     "url": "=https://graph.facebook.com/v23.0/{{ $('Подготовка').item.json.s.ig_user_id }}/media_publish",
+     "options": {
+      "timeout": 300000
+     },
+     "sendBody": true,
+     "contentType": "form-urlencoded",
+     "bodyParameters": {
+      "parameters": [
+       {
+        "name": "creation_id",
+        "value": "={{ $json.container }}"
+       },
+       {
+        "name": "access_token",
+        "value": "={{ $('Подготовка').item.json.s.ig_token }}"
+       }
+      ]
+     }
+    },
+    "name": "IG: опубликовать",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1540,
+     400
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const r=$input.item.json; if(!r.id) throw new Error('Instagram publish: '+JSON.stringify(r).slice(0,300));\nreturn {json:{pub_id:$('Подготовка').item.json.pub_id, external_id:r.id, url:null}};"
+    },
+    "name": "IG: итог",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1760,
+     400
+    ],
+    "onError": "continueErrorOutput"
+   },
+   {
+    "parameters": {
+     "operation": "executeQuery",
+     "query": "UPDATE moonra_publications SET status='processing', external_id=$2, updated_at=NOW() WHERE id=$1::int RETURNING id",
+     "options": {
+      "queryReplacement": "={{ [ $json.pub_id, $json.container ] }}"
+     }
+    },
+    "name": "Ждёт обработки",
+    "type": "n8n-nodes-base.postgres",
+    "typeVersion": 2.5,
+    "position": [
+     1540,
+     600
+    ],
+    "credentials": {
+     "postgres": {
+      "id": "pgstudiodb000001",
+      "name": "Studio DB"
+     }
+    }
+   },
+   {
+    "parameters": {
+     "operation": "executeQuery",
+     "query": "UPDATE moonra_publications SET status='done', external_id=$2, url=NULLIF($3,''), error=NULL, updated_at=NOW() WHERE id=$1::int RETURNING id",
+     "options": {
+      "queryReplacement": "={{ [ $json.pub_id, $json.external_id, $json.url || '' ] }}"
+     }
+    },
+    "name": "Готово",
+    "type": "n8n-nodes-base.postgres",
+    "typeVersion": 2.5,
+    "position": [
+     2000,
+     0
+    ],
+    "credentials": {
+     "postgres": {
+      "id": "pgstudiodb000001",
+      "name": "Studio DB"
+     }
+    }
+   },
+   {
+    "parameters": {
+     "mode": "runOnceForEachItem",
+     "jsCode": "const j=$input.item.json; const e=j.error; const p=$('Подготовка').item.json;\nlet msg=typeof e==='string'?e:(e?(e.message||e.description||e.error_msg||(e.error&&(e.error.message||e.error.error_msg))||JSON.stringify(e)):'без описания');\nif(e&&e.description&&e.message&&e.description!==e.message) msg=e.message+': '+e.description;\nmsg=String(msg); for(const v of Object.values(p.s||{})){ if(typeof v==='string'&&v.length>=8) msg=msg.split(v).join('***'); }\nreturn {json:{pub_id:p.pub_id, error:msg.replace(/access_token=[^&\\s]+/g,'access_token=***').slice(0,500)}};"
+    },
+    "name": "Ошибка",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     2000,
+     300
+    ]
+   },
+   {
+    "parameters": {
+     "operation": "executeQuery",
+     "query": "UPDATE moonra_publications SET attempts=attempts+1, status=CASE WHEN attempts+1>=5 THEN 'failed' ELSE 'pending' END, error=$2, updated_at=NOW() WHERE id=$1::int RETURNING status, channel, attempts, (SELECT title FROM projects WHERE id=project_id) AS title, error",
+     "options": {
+      "queryReplacement": "={{ [ $json.pub_id, $json.error ] }}"
+     }
+    },
+    "name": "Записать ошибку",
+    "type": "n8n-nodes-base.postgres",
+    "typeVersion": 2.5,
+    "position": [
+     2220,
+     300
+    ],
+    "credentials": {
+     "postgres": {
+      "id": "pgstudiodb000001",
+      "name": "Studio DB"
+     }
+    }
+   },
+   {
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose"
+      },
+      "conditions": [
+       {
+        "id": "c1",
+        "leftValue": "={{ $json.status === 'failed' }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ],
+      "combinator": "and"
+     },
+     "options": {}
+    },
+    "name": "Попытки кончились?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2,
+    "position": [
+     2440,
+     300
+    ]
+   },
+   {
+    "parameters": {
+     "chatId": "={{ $env.STUDIO_TELEGRAM_ADMIN_CHAT_ID }}",
+     "text": "=⚠️ Не удалось опубликовать «{{ $json.title }}» в {{ $json.channel }} после {{ $json.attempts }} попыток.\nОшибка: {{ $json.error }}",
+     "additionalFields": {
+      "appendAttribution": false
+     }
+    },
+    "name": "Сообщить об ошибке",
+    "type": "n8n-nodes-base.telegram",
+    "typeVersion": 1.2,
+    "position": [
+     2660,
+     300
+    ],
+    "credentials": {
+     "telegramApi": {
+      "id": "hMvO0vSrVO5R70Y6",
+      "name": "Telegram account"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Каждые 10 минут": {
+    "main": [
+     [
+      {
+       "node": "Очередь",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Очередь": {
+    "main": [
+     [
+      {
+       "node": "Подготовка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Подготовка": {
+    "main": [
+     [
+      {
+       "node": "Соцсеть",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Соцсеть": {
+    "main": [
+     [
+      {
+       "node": "TG: отправить",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "VK: адрес загрузки",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "YT: токен",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "IG: контейнер",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "IG: статус",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "TG: отправить": {
+    "main": [
+     [
+      {
+       "node": "TG: итог",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "TG: итог": {
+    "main": [
+     [
+      {
+       "node": "Готово",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "VK: адрес загрузки": {
+    "main": [
+     [
+      {
+       "node": "VK: проверка",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "VK: проверка": {
+    "main": [
+     [
+      {
+       "node": "VK: скачать ролик",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "VK: скачать ролик": {
+    "main": [
+     [
+      {
+       "node": "VK: загрузить",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "VK: загрузить": {
+    "main": [
+     [
+      {
+       "node": "VK: итог",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "VK: итог": {
+    "main": [
+     [
+      {
+       "node": "Готово",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "YT: токен": {
+    "main": [
+     [
+      {
+       "node": "YT: начать загрузку",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "YT: начать загрузку": {
+    "main": [
+     [
+      {
+       "node": "YT: скачать ролик",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "YT: скачать ролик": {
+    "main": [
+     [
+      {
+       "node": "YT: загрузить",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "YT: загрузить": {
+    "main": [
+     [
+      {
+       "node": "YT: итог",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "YT: итог": {
+    "main": [
+     [
+      {
+       "node": "Готово",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "IG: контейнер": {
+    "main": [
+     [
+      {
+       "node": "IG: ждать",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "IG: ждать": {
+    "main": [
+     [
+      {
+       "node": "Ждёт обработки",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "IG: статус": {
+    "main": [
+     [
+      {
+       "node": "IG: готов?",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "IG: готов?": {
+    "main": [
+     [
+      {
+       "node": "Готов к публикации?",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "IG: опубликовать": {
+    "main": [
+     [
+      {
+       "node": "IG: итог",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "IG: итог": {
+    "main": [
+     [
+      {
+       "node": "Готово",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ошибка",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Готов к публикации?": {
+    "main": [
+     [
+      {
+       "node": "IG: опубликовать",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Ждёт обработки",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Ошибка": {
+    "main": [
+     [
+      {
+       "node": "Записать ошибку",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Записать ошибку": {
+    "main": [
+     [
+      {
+       "node": "Попытки кончились?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Попытки кончились?": {
+    "main": [
+     [
+      {
+       "node": "Сообщить об ошибке",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     []
     ]
    }
   },

@@ -46,4 +46,4 @@ backend `app/modules/purchases/`).
 | `GET /objects/{id}/price-search?item_id=…` или `?q=…` | найти дешевле |
 | `GET/PUT /admin/purchases/settings` | переключатели и ссылки поиска |
 
-Миграция `0027` (таблицы `own_purchases`, `own_purchase_items`).
+Миграция `0028` (таблицы `own_purchases`, `own_purchase_items`).

@@ -84,6 +84,21 @@ class RepairObject(UUIDPk, Timestamps, SoftDelete, Base):
         String(10), nullable=False, default="ai", server_default="ai"
     )
     curator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Модули объекта (app/domain/modules.py): что делает сервис. Основа — смета, этапы, отчёты,
+    # договор и акты — есть всегда.
+    modules: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=lambda: ["design", "materials", "nadzor", "inspector"],
+        server_default=text('\'["design", "materials", "nadzor", "inspector"]\'::jsonb'),
+    )
+    # Готовый набор по роли: customer | designer | builder | realtor | custom.
+    modules_preset: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="customer", server_default="customer"
+    )
+    # Проект своего дизайнера или архитектора, когда модуль «Дизайн» выключен.
+    own_design_url: Mapped[str | None] = mapped_column(String(1000))
+    own_design_note: Mapped[str | None] = mapped_column(String(1000))
 
 
 class ObjectAssignment(UUIDPk, Base):

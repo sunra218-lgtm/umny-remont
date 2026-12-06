@@ -28,6 +28,7 @@ from app.core.ids import uuid7
 from app.core.problems import Problem
 from app.core.security import utcnow
 from app.core.storage import check_file_link, get_storage, signed_file_url
+from app.domain import modules
 from app.domain.statuses import ensure_transition
 from app.models import (
     CameraFrame,
@@ -412,6 +413,7 @@ async def create_request(
     audio: UploadFile | None = File(default=None),
 ) -> RequestOut:
     access = await load_object(db, current, object_id)
+    modules.require(access.obj, "materials")
     if not access.is_crew:
         raise Problem(403, "forbidden", "Заявку присылает прораб объекта")
     if access.obj.status in CLOSED_OBJECT:
@@ -640,6 +642,7 @@ async def create_order(
     object_id: uuid.UUID, body: OrderIn, current: Auth, request: Request, db: DbSession
 ) -> OrderOut:
     access = await load_object(db, current, object_id)
+    modules.require(access.obj, "materials")
     if not access.can_buy:
         raise Problem(403, "forbidden", "Корзину собирает менеджер закупок")
     if access.obj.status in CLOSED_OBJECT:

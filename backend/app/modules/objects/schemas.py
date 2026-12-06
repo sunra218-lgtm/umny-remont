@@ -20,6 +20,9 @@ class ObjectCreate(BaseModel):
     # Модель работы: «Под ключ» с безопасной оплатой этапов или «Надзор + CRM»
     # (за работы стороны платят друг другу напрямую).
     work_model: Literal["turnkey", "nadzor"] = "turnkey"
+    # Кто привёл клиента — готовый набор модулей (app/domain/modules.py). Не задан — по партнёру,
+    # который привёл заказчика, иначе «всё делает сервис».
+    preset: Literal["customer", "designer", "builder", "realtor"] | None = None
     # Только для администратора: создать объект от имени заказчика.
     customer_phone: str | None = None
 
@@ -62,6 +65,11 @@ class ObjectOut(BaseModel):
     match_mode: str = "platform"
     package: str = "standard"
     work_model: str = "turnkey"
+    modules: list[str] = Field(
+        default_factory=lambda: ["design", "materials", "nadzor", "inspector"]
+    )
+    modules_preset: str = "customer"
+    own_design_url: str | None = None
     created_at: datetime
     access: dict[str, bool] = Field(default_factory=dict)
 

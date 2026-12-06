@@ -53,6 +53,7 @@ import { DailyPlans } from "../../daily";
 import { BasketForm, OrderCard } from "../../orders";
 import { ContractSection, CrewStep, NextStep } from "../../contract";
 import { SupervisionSection } from "../../nadzor";
+import { ModulesSection, moduleOn, OwnDesign } from "../../modules";
 import { OwnPurchasesSection } from "../../own-purchases";
 
 export default function ObjectPage() {
@@ -101,19 +102,20 @@ export default function ObjectPage() {
       <div className="split">
         <div>
           {obj.work_model === "nadzor" && <SupervisionSection obj={obj} onChanged={load} />}
-          <DesignEntry obj={obj} />
+          {moduleOn(obj, "design") ? <DesignEntry obj={obj} /> : <OwnDesign obj={obj} />}
           <ObjectMarket obj={obj} onChanged={load} />
-          <ServiceOrders obj={obj} me={me} onObjectChanged={load} />
+          {moduleOn(obj, "inspector") && <ServiceOrders obj={obj} me={me} onObjectChanged={load} />}
           <Estimates obj={obj} />
           {obj.work_model !== "nadzor" && <ContractSection obj={obj} onSigned={load} />}
           <Stages obj={obj} />
           <ObjectDays obj={obj} />
-          <Materials obj={obj} />
+          {moduleOn(obj, "materials") && <Materials obj={obj} />}
           <OwnPurchasesSection obj={obj} />
           <Feed obj={obj} />
         </div>
         <div>
           <ObjectInfo obj={obj} onChanged={load} />
+          <ModulesSection obj={obj} onChanged={load} />
           {obj.work_model !== "nadzor" && <SupervisionSection obj={obj} onChanged={load} />}
           <LuxSection obj={obj} onChanged={load} />
           <CuratorSection obj={obj} />

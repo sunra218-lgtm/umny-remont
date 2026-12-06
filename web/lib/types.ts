@@ -88,6 +88,9 @@ export type ObjectStatus =
 
 export type Person = { id: string; phone: string; full_name: string | null };
 
+export type ModuleCode = "design" | "materials" | "nadzor" | "inspector";
+export type ModulePreset = "customer" | "designer" | "builder" | "realtor" | "custom";
+
 export type RepairObject = {
   id: string;
   status: ObjectStatus;
@@ -99,6 +102,10 @@ export type RepairObject = {
   match_mode?: "platform" | "market";
   package?: "standard" | "lux";
   work_model?: "turnkey" | "nadzor";
+  // Модули: что делает сервис (design, materials, nadzor, inspector). Основа есть всегда.
+  modules?: ModuleCode[];
+  modules_preset?: ModulePreset;
+  own_design_url?: string | null;
   created_at: string;
   access: {
     is_customer: boolean;
@@ -578,6 +585,7 @@ export type ContractorCard = {
   cover_url: string | null;
   vip?: boolean;
   works_count?: number;
+  price_m2_kop?: number | null;
 };
 
 export type ContractorKind = "company" | "brigade" | "master" | "architect" | "engineer" | "specialist";

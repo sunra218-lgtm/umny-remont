@@ -53,6 +53,7 @@ export function ContractorSummary({ c, link = true }: { c: ContractorCard; link?
           {c.city && ` · ${c.city}`}
           {c.since_year && ` · с ${c.since_year} г.`}
           {c.team_size && ` · ${c.team_size} чел.`}
+          {c.price_m2_kop ? ` · работы от ${rub(c.price_m2_kop)} за м²` : ""}
         </div>
         <Rating value={c.rating} count={c.reviews} />
         <div className="muted small">

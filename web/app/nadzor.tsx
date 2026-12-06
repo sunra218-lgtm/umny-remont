@@ -11,6 +11,7 @@ import { date, LANGS, majorMoney, money, t, useLang, type Key, type Lang } from 
 import type { RepairObject } from "@/lib/types";
 
 import { ErrorNote, Loading } from "./components";
+import { moduleOn, offModules } from "./modules";
 
 export type TariffCode = "control" | "project" | "start" | "standard" | "lux" | "builder";
 type TariffInfo = {
@@ -42,7 +43,7 @@ type Country = {
   inspector: (Record<PackCode, string> & { all_visits: number }) | null;
 };
 export type Tariffs = { countries: Country[]; default_country: string };
-type Quote = { currency: string; months: number; once_minor: number; total_minor: number; installment_minor: number; visits: number };
+type Quote = { currency: string; months: number; once_minor: number; total_minor: number; installment_minor: number; visits: number; discount_pct: string; full_once_minor: number };
 export type Charge = {
   id: string;
   kind: "supervision" | "crm" | "visits";
@@ -242,7 +243,7 @@ export function SupervisionSection({ obj, onChanged }: { obj: RepairObject; onCh
           </button>
         </div>
       )}
-      {plan && plan.status !== "new" && obj.access.is_customer && country?.inspector && (
+      {plan && plan.status !== "new" && obj.access.is_customer && country?.inspector && moduleOn(obj, "inspector") && (
         <InspectorBuy objectId={obj.id} plan={plan} country={country} lang={lang} busy={busy} run={run} />
       )}
       <Signals signals={state.signals} lang={lang} />
@@ -307,7 +308,9 @@ function PlanChooser({
   busy: boolean;
   run: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
-  const offered = country.tariffs.filter((tr) => tr.enabled && tr.code !== "builder");
+  // Без модуля «Дизайн» «Проект + Контроль» совпадает с «Контролем» — не предлагаем.
+  const offered = country.tariffs.filter((tr) => tr.enabled && tr.code !== "builder" && (tr.code !== "project" || moduleOn(obj, "design")));
+  const off = offModules(obj).join(",");
   const [tariff, setTariff] = useState<TariffCode>(plan?.tariff ?? (offered.some((tr) => tr.code === "project") ? "project" : (offered[0]?.code ?? "standard")));
   const current = offered.find((tr) => tr.code === tariff);
   const [billing, setBilling] = useState<"once" | "monthly">(plan?.billing ?? "once");
@@ -319,8 +322,9 @@ function PlanChooser({
   useEffect(() => {
     if (!(Number(areaNum) > 0)) return setQuote(null);
     const q = new URLSearchParams({ tariff, billing, area_m2: areaNum, country: country.code });
+    if (off) q.set("off", off);
     void api<Quote>(`/nadzor/quote?${q}`).then(setQuote, () => setQuote(null));
-  }, [tariff, billing, areaNum, country.code]);
+  }, [tariff, billing, areaNum, country.code, off]);
 
   return (
     <div>
@@ -365,6 +369,11 @@ function PlanChooser({
               : t(lang, "sv.total", { total: money(quote.total_minor, quote.currency, lang) })}
           </b>{" "}
           <span className="muted small">{t(lang, "tariff.vat", { vat: Number(country.vat_pct) })}</span>
+          {Number(quote.discount_pct) > 0 && (
+            <span className="muted small" style={{ display: "block" }}>
+              {t(lang, "mod.discount", { pct: Number(quote.discount_pct), full: money(quote.full_once_minor, quote.currency, lang) })}
+            </span>
+          )}
         </p>
       )}
       <label className="check" style={{ marginTop: 8 }}>
