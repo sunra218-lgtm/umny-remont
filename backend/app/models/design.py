@@ -47,6 +47,15 @@ class DesignMaterial(UUIDPk, Timestamps, Base):
         Boolean, nullable=False, default=True, server_default="true"
     )
     price_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Карточка товара для заказчика: артикул магазина, характеристики, описание, все фото.
+    vendor_code: Mapped[str | None] = mapped_column(String(100))
+    description: Mapped[str | None] = mapped_column(Text)
+    specs: Mapped[dict[str, str]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    images: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
 
 
 class StoreFeed(UUIDPk, Timestamps, Base):
@@ -92,6 +101,15 @@ class DesignProject(UUIDPk, Timestamps, Base):
     # Системы безопасности, которые заказчик добавил в ремонт: leak, smoke, alarm, cctv, lock…
     security: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
+    )
+    # Что заказчик утвердил: {room_key: {slot: material_id}}. Позиция утверждена, пока в ней
+    # тот же товар: замена товара снимает утверждение сама.
+    approved: Mapped[dict[str, dict[str, str]]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    # Двери по комнатам: {room_key: {width: 80, side: left|right|None, extension: bool}}.
+    door_opts: Mapped[dict[str, dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)

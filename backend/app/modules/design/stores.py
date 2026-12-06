@@ -13,6 +13,7 @@
 """
 
 import csv
+import html
 import io
 import re
 import uuid
@@ -317,6 +318,10 @@ class Offer:
     price_unit: str = ""
     color: str | None = None
     styles: list[str] | None = None
+    # Карточка товара: артикул магазина, описание, все фото.
+    vendor_code: str | None = None
+    description: str | None = None
+    images: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -330,6 +335,47 @@ def _https(url: str | None) -> str | None:
         return None
     url = url.strip()
     return url[:500] if url.startswith("https://") else None
+
+
+MAX_SPECS = 25
+MAX_IMAGES = 6
+MAX_DESCRIPTION = 2000
+# Служебные параметры фида, которые заказчику в характеристиках не нужны.
+SERVICE_PARAMS = ("стиль", "единица", "ед. изм", "ед изм")
+
+
+def clean_text(raw: str | None, limit: int = MAX_DESCRIPTION) -> str | None:
+    """Описание из фида: без HTML-тегов и лишних пробелов."""
+    if not raw:
+        return None
+    text = re.sub(r"<[^>]+>", " ", raw)
+    text = re.sub(r"\s+", " ", html.unescape(text)).strip()
+    if len(text) > limit:
+        text = text[: limit - 1].rsplit(" ", 1)[0] + "…"
+    return text or None
+
+
+def specs_of(params: dict[str, str]) -> dict[str, str]:
+    """Характеристики для карточки товара: параметры фида без служебных."""
+    out: dict[str, str] = {}
+    for k, v in params.items():
+        if not k or not v or k.lower().startswith(SERVICE_PARAMS):
+            continue
+        out[k[:80]] = v[:200]
+        if len(out) >= MAX_SPECS:
+            break
+    return out
+
+
+def parse_specs(text: str) -> dict[str, str]:
+    """«Ширина: 80 см; Цвет: белый» → {"Ширина": "80 см", "Цвет": "белый"}."""
+    out: dict[str, str] = {}
+    for part in re.split(r"[;\n]", text):
+        if ":" in part:
+            k, v = part.split(":", 1)
+            if k.strip() and v.strip():
+                out[k.strip()] = v.strip()
+    return specs_of(out)
 
 
 def parse_yml(data: bytes) -> Parsed:
@@ -397,16 +443,21 @@ def parse_yml(data: bytes) -> Parsed:
             (v for k, v in params.items() if k.lower().startswith("стиль")), ""
         ).lower()
         styles = [v for w, v in STYLE_BY_WORD.items() if w in style_text]
+        pictures = [u for u in (_https(x.text) for x in o.iterfind("picture")) if u]
+        pictures = list(dict.fromkeys(pictures))[:MAX_IMAGES]
         offers.append(
             Offer(
                 external_id=oid[:60],
+                vendor_code=(o.findtext("vendorCode") or "").strip()[:100] or None,
+                description=clean_text(o.findtext("description")),
+                images=pictures,
                 title=name[:300],
                 styles=list(dict.fromkeys(styles)) or None,
                 price_rub=price,
                 category=path(o.findtext("categoryId")),
                 brand=(o.findtext("vendor") or "").strip()[:100] or None,
                 url=_https(o.findtext("url")),
-                image_url=_https(o.findtext("picture")),
+                image_url=pictures[0] if pictures else None,
                 available=(o.get("available") or "true").lower() != "false",
                 params=params,
                 price_unit=unit_text,
@@ -432,6 +483,8 @@ TABLE_COLUMNS = [
     "Ссылка",
     "Фото",
     "В наличии",
+    "Описание",
+    "Характеристики",
 ]
 TABLE_KEYS = {
     "id": ("артикул", "код", "sku", "id"),
@@ -446,6 +499,8 @@ TABLE_KEYS = {
     "url": ("ссылк", "url"),
     "image": ("фото", "картин", "изображ"),
     "available": ("налич", "остат"),
+    "description": ("описан",),
+    "specs": ("характер",),
 }
 STYLE_BY_WORD = {
     "скандинав": "scandi",
@@ -522,21 +577,28 @@ def parse_table(data: bytes, filename: str) -> Parsed:
         styles_text = cell(r, "styles").lower()
         styles = [v for w, v in STYLE_BY_WORD.items() if w in styles_text] or None
         color = cell(r, "color")
+        image = _https(cell(r, "image"))
+        specs = parse_specs(cell(r, "specs"))
+        if color and not color.startswith("#"):
+            specs = {"Цвет": color, **specs}
         offers.append(
             Offer(
                 external_id=(cell(r, "id") or f"row{n}")[:60],
+                vendor_code=cell(r, "id")[:100] or None,
+                description=clean_text(cell(r, "description")),
+                images=[image] if image else [],
                 title=title[:300],
                 price_rub=price,
                 brand=cell(r, "brand")[:100] or None,
                 url=_https(cell(r, "url")),
-                image_url=_https(cell(r, "image")),
+                image_url=image,
                 available=cell(r, "available").lower() not in ("нет", "0", "no", "false"),
                 kind=kind,
                 pack_size=_num(cell(r, "pack")),
                 price_unit=cell(r, "price_unit"),
                 color=color if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else None,
                 styles=styles,
-                params={"Цвет": color} if color and not color.startswith("#") else {},
+                params=specs,
             )
         )
     return Parsed(offers, problems)
@@ -575,6 +637,8 @@ def table_template() -> bytes:
             "https://example-shop.ru/p/100200",
             "https://example-shop.ru/i/100200.jpg",
             "да",
+            "Влагостойкий ламинат с фаской, замок Click",
+            "Класс: 33; Толщина: 8 мм; Фаска: 4V",
         ]
     )
     ws.append(
@@ -591,9 +655,11 @@ def table_template() -> bytes:
             "",
             "",
             "да",
+            "",
+            "Объём: 9 л; Степень блеска: матовая",
         ]
     )
-    for i, w in enumerate([12, 48, 18, 16, 10, 12, 12, 14, 26, 36, 36, 10], start=1):
+    for i, w in enumerate([12, 48, 18, 16, 10, 12, 12, 14, 26, 36, 36, 10, 40, 40], start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
     notes = wb.create_sheet("Как заполнить")
     for line in (
@@ -603,6 +669,8 @@ def table_template() -> bytes:
         "В упаковке: сколько м², литров или метров в одной упаковке.",
         "Стили: скандинавский, минимализм, лофт, неоклассика, японди. Пусто — подберём по цвету.",
         "Ссылка и фото — только https.",
+        "Описание и характеристики видит заказчик в карточке товара. "
+        "Характеристики — через точку с запятой: «Ширина полотна: 600, 700, 800 мм; Цвет: белый».",
     ):
         notes.append([line])
     notes.column_dimensions["A"].width = 120
@@ -667,6 +735,10 @@ def to_material_fields(offer: Offer) -> dict[str, Any] | None:
         "url": offer.url,
         "image_url": offer.image_url,
         "in_stock": offer.available,
+        "vendor_code": offer.vendor_code or offer.external_id,
+        "description": offer.description,
+        "specs": specs_of(offer.params),
+        "images": offer.images or ([offer.image_url] if offer.image_url else []),
     }
 
 

@@ -9,7 +9,8 @@ import { useRequireAuth } from "@/lib/auth";
 import { qty, rub } from "@/lib/format";
 
 import { ErrorNote, Loading, Shell } from "../../../components";
-import { BrigadePicker, HandoffPanel, MaterialPicker, type HandoffResult } from "../../../design-flow";
+import { BrigadePicker, HandoffPanel, type HandoffResult } from "../../../design-flow";
+import { ApprovalBar, MaterialDialog, SlotList, allSlots, isApproved, type SlotRef } from "../../../material-card";
 import { DesignerChat } from "../../../designer-chat";
 import { DesignTabs, DesignViewer, Step, useDesignTab, useOpenSteps } from "../../../design-view";
 import { SecurityPanel } from "../../../security";
@@ -118,6 +119,9 @@ export default function DesignPage() {
   const pictures = project ? project.renders.filter((r) => r.url).length : 0;
   const styleTitle = info.styles.find((s) => s.key === project?.style)?.title;
   const totalArea = project ? project.rooms.reduce((s, r) => s + (Number(r.area) || 0), 0) : 0;
+  const slotRefs = project ? allSlots(project, info) : [];
+  const slotsTotal = slotRefs.length;
+  const approvedNow = project ? slotRefs.filter((r) => isApproved(project, r)).length : 0;
   const drawRoom = (roomKey: string) =>
     run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: { room_key: roomKey } }));
   const orderVideo = () => run(() => api<DesignProject>(`/objects/${id}/design/video`, { method: "POST" }));
@@ -214,7 +218,7 @@ export default function DesignPage() {
                 num={3}
                 id="step-rooms"
                 title="Отделка по комнатам"
-                summary={`${project.rooms.length} ${plural(project.rooms.length, "комната", "комнаты", "комнат")}${pictures ? ` · ${pictures} ${plural(pictures, "картинка", "картинки", "картинок")}` : ""}`}
+                summary={`${project.rooms.length} ${plural(project.rooms.length, "комната", "комнаты", "комнат")}${info.pick.approval ? ` · утверждено ${approvedNow} из ${slotsTotal}` : ""}${pictures ? ` · ${pictures} ${plural(pictures, "картинка", "картинки", "картинок")}` : ""}`}
                 open={steps.isOpen("rooms")}
                 onToggle={() => steps.toggle("rooms")}
               >
@@ -228,13 +232,25 @@ export default function DesignPage() {
                   onDecor={setDecor}
                   canDraw={!!info.renderer}
                   onDraw={drawRoom}
-                  onChoose={(room, slot, materialId) =>
+                  estimate={estimate}
+                  onChoose={(room, slot, materialId, approve) =>
                     run(() =>
                       api<DesignProject>(`/objects/${id}/design/rooms/${room}/${slot}`, {
                         method: "PUT",
-                        body: { material_id: materialId },
+                        body: { material_id: materialId, approve },
                       }),
                     )
+                  }
+                  onApprove={(room, slot, approved) =>
+                    run(() =>
+                      api<DesignProject>(`/objects/${id}/design/approve`, {
+                        method: "PUT",
+                        body: { room_key: room, slot, approved },
+                      }),
+                    )
+                  }
+                  onDoor={(room, opts) =>
+                    run(() => api<DesignProject>(`/objects/${id}/design/doors/${room}`, { method: "PUT", body: opts }))
                   }
                 />
                 {pictures > 0 && (
@@ -574,7 +590,10 @@ function Rooms({
   project,
   catalog,
   busy,
+  estimate,
   onChoose,
+  onApprove,
+  onDoor,
   decor,
   roomNotes,
   onDecor,
@@ -585,7 +604,10 @@ function Rooms({
   project: DesignProject;
   catalog: DesignMaterial[];
   busy: boolean;
-  onChoose: (room: string, slot: string, materialId: string | null) => void;
+  estimate: DesignEstimate | null;
+  onChoose: (room: string, slot: string, materialId: string | null, approve: boolean) => Promise<void>;
+  onApprove: (room: string | null, slot: string | null, approved: boolean) => Promise<void>;
+  onDoor: (room: string, opts: { width: number; side: string | null; extension: boolean }) => Promise<void>;
   decor: Decor[];
   roomNotes: Record<string, string>;
   onDecor: (next: Decor[]) => void;
@@ -603,20 +625,25 @@ function Rooms({
   );
   const stale = new Set(project.renders.filter((r) => r.stale).map((r) => r.room_key));
   const failed = new Map(project.renders.filter((r) => r.status === "failed").map((r) => [r.room_key, r.error]));
+  const [at, setAt] = useState<SlotRef | null>(null);
 
   return (
     <section className="card">
       <h2>3. Отделка по комнатам</h2>
+      {info.pick.approval && (
+        <ApprovalBar project={project} info={info} busy={busy} onApproveAll={() => void onApprove(null, null, true)} />
+      )}
       <p className="muted small">
         {info.stores.length > 0
           ? `Всё подобрано из каталогов магазинов (${info.stores.join(", ")}) по текущим ценам — эти же материалы привезёт закупка.`
           : "Всё подобрано из нашего каталога — эти же материалы привезёт закупка."}{" "}
-        Меняйте по вкусу: картинка и стоимость пересчитаются сразу.
+        Нажмите на позицию: откроется карточка товара с фото, артикулом, ценой и характеристиками, а под ней — все
+        подходящие варианты. Меняйте по вкусу{info.pick.approval ? " и утверждайте" : ""}: картинка и стоимость
+        пересчитаются сразу.
       </p>
       <div className="design-rooms">
         {project.rooms.map((room) => {
           const sel = project.selections[room.key] ?? {};
-          const pinned = project.pinned[room.key] ?? [];
           const pick = (slot: string) => (sel[slot] ? byId.get(sel[slot]) : undefined);
           const render = renders.get(room.key);
           return (
@@ -647,34 +674,15 @@ function Rooms({
                   )}
                 </p>
               )}
-              <dl className="slots">
-                {Object.entries(info.room_slots[room.type] ?? {}).map(([slot, kinds]) => {
-                  const options = catalog.filter((m) => kinds.includes(m.kind));
-                  const current = pick(slot);
-                  return (
-                    <div key={slot} className="slot">
-                      <dt>
-                        <span className="swatch" style={{ background: current?.color ?? "transparent" }} aria-hidden="true" />
-                        {info.slots[slot]}
-                        {pinned.includes(slot) && <span className="badge">ваш выбор</span>}
-                      </dt>
-                      <dd>
-                        <MaterialPicker
-                          label={`${room.name}: ${info.slots[slot]}`}
-                          current={current}
-                          options={options}
-                          style={project.style}
-                          pinned={pinned.includes(slot)}
-                          unavailable={project.unavailable.includes(`${room.key}:${slot}`)}
-                          canEdit={project.can_edit}
-                          busy={busy}
-                          onChoose={(materialId) => onChoose(room.key, slot, materialId)}
-                        />
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
+              <SlotList
+                room={room}
+                info={info}
+                project={project}
+                byId={byId}
+                busy={busy}
+                onOpen={setAt}
+                onApprove={(roomKey, slot) => void onApprove(roomKey, slot, true)}
+              />
               <RoomDecor
                 objectId={project.object_id}
                 roomKey={room.key}
@@ -687,6 +695,20 @@ function Rooms({
           );
         })}
       </div>
+      <MaterialDialog
+        at={at}
+        info={info}
+        project={project}
+        catalog={catalog}
+        byId={byId}
+        estimate={estimate}
+        busy={busy}
+        onClose={() => setAt(null)}
+        onNavigate={setAt}
+        onChoose={(ref, materialId, approve) => onChoose(ref.room, ref.slot, materialId, approve)}
+        onApprove={(ref, approved) => onApprove(ref.room, ref.slot, approved)}
+        onDoor={onDoor}
+      />
     </section>
   );
 }

@@ -17,13 +17,23 @@ from sqlalchemy import select, update
 from app.core.access import ObjectAccess, load_object
 from app.core.audit import audit
 from app.core.config import get_settings
-from app.core.deps import Auth, CurrentUser, DbSession, client_ip
+from app.core.deps import Auth, CurrentUser, DbSession, PlatformAdmin, client_ip
 from app.core.ids import uuid7
 from app.core.problems import Problem
 from app.core.security import utcnow
 from app.core.storage import get_storage, signed_file_url
 from app.domain import modules
-from app.domain.design import ROOM_SLOTS, ROOM_TYPES, SECURITY_KEYS, SLOTS, STYLE_KEYS, STYLES
+from app.domain.design import (
+    DOOR_KIT,
+    DOOR_SIDES,
+    DOOR_WIDTHS,
+    ROOM_SLOTS,
+    ROOM_TYPES,
+    SECURITY_KEYS,
+    SLOTS,
+    STYLE_KEYS,
+    STYLES,
+)
 from app.models import DesignMaterial, DesignProject, DesignRender, Organization, StoreFeed
 from app.models.enums import OrgRole
 from app.modules.ai import privacy
@@ -31,7 +41,7 @@ from app.modules.ai import settings as ai_settings
 from app.modules.catalog.pricelists import org_name
 from app.modules.design import handoff as flow
 from app.modules.design import integrations as ext
-from app.modules.design import service
+from app.modules.design import pick_settings, service
 from app.modules.design.service import Estimate, Room, SecurityOffer
 from app.modules.factory import client as factory
 from app.modules.factory import settings as factory_settings
@@ -90,6 +100,14 @@ class MaterialOut(BaseModel):
     image_url: str | None = None
     in_stock: bool = True
     price_updated_at: datetime | None = None
+    # Карточка товара.
+    vendor_code: str | None = None
+    description: str | None = None
+    specs: dict[str, str] = {}
+    images: list[str] = []
+    # Для дверей: ширины полотна, см (пусто — не указаны) и что уже в комплекте.
+    door_widths: list[int] = []
+    kit_included: list[str] = []
 
 
 class DesignInfo(BaseModel):
@@ -101,6 +119,12 @@ class DesignInfo(BaseModel):
     renderer: bool
     video: bool
     stores: list[str] = []
+    door_widths: list[int] = DOOR_WIDTHS
+    door_sides: dict[str, str] = DOOR_SIDES
+    # Из чего состоит дверь «под ключ»: коробка, наличники, фурнитура, доборы.
+    door_kit: dict[str, str] = {k: title for k, title, *_ in DOOR_KIT}
+    # Что из подбора включено в админке → «Функции».
+    pick: dict[str, bool] = pick_settings.DEFAULTS
 
 
 @router.get("/design/info", response_model=DesignInfo, summary="Стили, комнаты и что подключено")
@@ -120,11 +144,16 @@ async def info(current: Auth, db: DbSession) -> DesignInfo:
         plan_reader=ext.plan_reader_enabled(),
         renderer=bool(ai_settings.image_chain(ai)),
         video=await factory_settings.load(db) is not None,
+        pick=await pick_settings.load(db),
     )
 
 
 def _mat_out(m: DesignMaterial) -> MaterialOut:
-    return MaterialOut.model_validate(m, from_attributes=True)
+    out = MaterialOut.model_validate(m, from_attributes=True)
+    if m.kind == "door":
+        out.door_widths = service.door_widths(m)
+        out.kit_included = service.door_kit_included(m)
+    return out
 
 
 @router.get("/design/materials", response_model=list[MaterialOut], summary="Каталог отделки")
@@ -160,6 +189,14 @@ class MaterialIn(BaseModel):
     url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
     image_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
     in_stock: bool = True
+    # Не переданы — остаются как были (их обычно заполняет фид магазина).
+    vendor_code: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=4000)
+    specs: dict[str, str] | None = Field(default=None, max_length=40)
+    images: list[str] | None = Field(default=None, max_length=8)
+
+
+CARD_FIELDS = {"vendor_code", "description", "specs", "images"}
 
 
 def _check_material(body: MaterialIn) -> None:
@@ -170,6 +207,8 @@ def _check_material(body: MaterialIn) -> None:
     bad = [s for s in body.styles if s not in STYLE_KEYS]
     if bad:
         raise Problem(422, "unknown-style", f"Неизвестный стиль: {bad[0]}")
+    if any(not (u.startswith("https://") and len(u) <= 500) for u in body.images or []):
+        raise Problem(422, "bad-image", "Фото — только ссылки https")
 
 
 @router.post(
@@ -183,7 +222,7 @@ async def add_material(
     _check_material(body)
     if await db.scalar(select(DesignMaterial.id).where(DesignMaterial.sku == body.sku)):
         raise Problem(409, "sku-exists", "Такой артикул уже есть")
-    m = DesignMaterial(id=uuid7(), **body.model_dump())
+    m = DesignMaterial(id=uuid7(), **body.model_dump(exclude_none=True))
     db.add(m)
     audit(
         db,
@@ -210,6 +249,8 @@ async def put_material(
         raise Problem(404, "not-found", "Материал не найден")
     old = {"price_kop": m.price_kop, "is_active": m.is_active}
     for k, v in body.model_dump().items():
+        if v is None and k in CARD_FIELDS:
+            continue
         setattr(m, k, v)
     m.price_updated_at = utcnow()
     audit(
@@ -251,6 +292,13 @@ class HandoffOut(BaseModel):
     order_total_kop: int | None
 
 
+class DoorOpts(BaseModel):
+    width: int
+    side: str | None = None
+    extension: bool = False
+    set: bool = False  # заказчик уже выбрал размер сам
+
+
 class ProjectOut(BaseModel):
     id: uuid.UUID
     object_id: uuid.UUID
@@ -278,6 +326,10 @@ class ProjectOut(BaseModel):
     # Системы безопасности: что выбрано и что можно добавить, с ценой под эту квартиру.
     security: list[str] = []
     security_offer: list[SecurityOffer] = []
+    # Что заказчик утвердил: {room_key: [slot]} — только позиции, где товар не меняли.
+    approved: dict[str, list[str]] = {}
+    # Двери по комнатам: ширина полотна, открывание, доборы.
+    door_opts: dict[str, DoorOpts] = {}
 
 
 async def _project(db: DbSession, object_id: uuid.UUID) -> DesignProject | None:
@@ -304,6 +356,7 @@ async def _out(
         else []
     )
     by_id = {str(m.id): m for m in mats}
+    pick = await pick_settings.load(db)
     org_id = flow.pricing_org(p, access)
     org = await db.get(Organization, org_id) if org_id else None
     all_renders = (
@@ -369,6 +422,20 @@ async def _out(
         ],
         security=p.security or [],
         security_offer=await service.security_offer(db, p, org_id),
+        approved=(
+            {k: v for k, v in service.approved_slots(p).items() if k in room_keys}
+            if pick["approval"]
+            else {}
+        ),
+        door_opts=(
+            {
+                r["key"]: DoorOpts(**service.door_opts(p, Room(**r)))
+                for r in p.rooms
+                if "door" in ROOM_SLOTS.get(r["type"], {})
+            }
+            if pick["door_kit"]
+            else {}
+        ),
     )
 
 
@@ -553,6 +620,7 @@ async def put_rooms(
 
 class ChoiceIn(BaseModel):
     material_id: uuid.UUID | None = None  # None — вернуть подбор по стилю
+    approve: bool = False  # выбрал в карточке — сразу утвердил
 
 
 @router.put(
@@ -590,6 +658,10 @@ async def choose(
             raise Problem(422, "wrong-kind", "Этот материал сюда не подходит")
         selections.setdefault(room_key, {})[slot] = str(m.id)
         pinned[room_key] = sorted({*pinned.get(room_key, []), slot})
+        if body.approve and (await pick_settings.load(db))["approval"]:
+            approved = {k: dict(v) for k, v in (p.approved or {}).items()}
+            approved.setdefault(room_key, {})[slot] = str(m.id)
+            p.approved = approved
     p.selections, p.pinned = selections, pinned
     _bump(p)
     audit(
@@ -603,6 +675,157 @@ async def choose(
     )
     await db.commit()
     return await _out(db, p, access, current)
+
+
+class ApproveIn(BaseModel):
+    """Без комнаты — вся отделка; без позиции — вся комната."""
+
+    room_key: str | None = Field(default=None, max_length=20)
+    slot: str | None = Field(default=None, max_length=20)
+    approved: bool = True
+
+
+@router.put(
+    "/objects/{object_id}/design/approve",
+    response_model=ProjectOut,
+    summary="Утвердить отделку (позицию, комнату или всё)",
+)
+async def approve(
+    object_id: uuid.UUID, body: ApproveIn, current: Auth, request: Request, db: DbSession
+) -> ProjectOut:
+    p, access = await _editable(db, current, object_id)
+    await pick_settings.require(db, "approval")
+    if body.slot and not body.room_key:
+        raise Problem(422, "bad-slot", "Укажите комнату")
+    keys = {r["key"] for r in p.rooms}
+    if body.room_key and body.room_key not in keys:
+        raise Problem(404, "not-found", "Комнаты нет в проекте")
+    approved = {k: dict(v) for k, v in (p.approved or {}).items() if k in keys}
+    changed = 0
+    for room_key, sel in p.selections.items():
+        if room_key not in keys or (body.room_key and room_key != body.room_key):
+            continue
+        for slot, mid in sel.items():
+            if body.slot and slot != body.slot:
+                continue
+            if body.approved:
+                if approved.get(room_key, {}).get(slot) != mid:
+                    approved.setdefault(room_key, {})[slot] = mid
+                    changed += 1
+            elif slot in approved.get(room_key, {}):
+                del approved[room_key][slot]
+                changed += 1
+    if body.slot and body.room_key and body.slot not in p.selections.get(body.room_key, {}):
+        raise Problem(422, "bad-slot", "В этой комнате такого нет")
+    p.approved = {k: v for k, v in approved.items() if v}
+    if changed:
+        audit(
+            db,
+            entity_type="design_project",
+            entity_id=p.id,
+            action="design.approve" if body.approved else "design.unapprove",
+            actor_id=current.id,
+            ip=client_ip(request),
+            new={"room": body.room_key, "slot": body.slot, "count": changed},
+        )
+    await db.commit()
+    return await _out(db, p, access, current)
+
+
+class DoorIn(BaseModel):
+    width: int
+    side: str | None = None  # left | right | None — уточнит замерщик
+    extension: bool = False  # доборы: стена толще коробки
+
+
+@router.put(
+    "/objects/{object_id}/design/doors/{room_key}",
+    response_model=ProjectOut,
+    summary="Дверь в комнате: ширина полотна, открывание, доборы",
+)
+async def put_door(
+    object_id: uuid.UUID,
+    room_key: str,
+    body: DoorIn,
+    current: Auth,
+    request: Request,
+    db: DbSession,
+) -> ProjectOut:
+    p, access = await _editable(db, current, object_id)
+    await pick_settings.require(db, "door_kit")
+    room = next((Room(**r) for r in p.rooms if r["key"] == room_key), None)
+    if room is None:
+        raise Problem(404, "not-found", "Комнаты нет в проекте")
+    if "door" not in ROOM_SLOTS[room.type]:
+        raise Problem(422, "bad-slot", "В этой комнате нет двери")
+    if body.width not in DOOR_WIDTHS:
+        raise Problem(422, "bad-width", "Такой ширины полотна нет: 60, 70, 80 или 90 см")
+    if body.side is not None and body.side not in DOOR_SIDES:
+        raise Problem(422, "bad-side", "Открывание: левое или правое")
+    opts = {"width": body.width, "side": body.side, "extension": body.extension}
+    if (p.door_opts or {}).get(room_key) == opts:
+        return await _out(db, p, access, current)
+    p.door_opts = {**(p.door_opts or {}), room_key: opts}
+    # Дверь стала другой — прежнее утверждение двери снимаем.
+    approved = {k: dict(v) for k, v in (p.approved or {}).items()}
+    if approved.get(room_key, {}).pop("door", None) is not None:
+        p.approved = {k: v for k, v in approved.items() if v}
+    await _bump_keep_renders(db, p)
+    audit(
+        db,
+        entity_type="design_project",
+        entity_id=p.id,
+        action="design.door",
+        actor_id=current.id,
+        ip=client_ip(request),
+        new={"room": room_key, **opts},
+    )
+    await db.commit()
+    return await _out(db, p, access, current)
+
+
+async def _bump_keep_renders(db: DbSession, p: DesignProject) -> None:
+    """Смета меняется — новая версия, чтобы сайт предложил пересобрать смету и корзину.
+    Отделка на картинке та же, поэтому картинки и ролик остаются актуальными."""
+    old = p.version
+    p.version += 1
+    await db.execute(
+        update(DesignRender)
+        .where(DesignRender.project_id == p.id, DesignRender.version == old)
+        .values(version=p.version)
+    )
+
+
+class PickSwitchIn(BaseModel):
+    approval: bool | None = None
+    door_kit: bool | None = None
+
+
+@router.get(
+    "/admin/design/pick", response_model=dict[str, bool], summary="Выключатели подбора отделки"
+)
+async def get_pick(current: PlatformAdmin, db: DbSession) -> dict[str, bool]:
+    return await pick_settings.load(db)
+
+
+@router.put("/admin/design/pick", response_model=dict[str, bool], summary="Включить или выключить")
+async def put_pick(
+    body: PickSwitchIn, current: PlatformAdmin, request: Request, db: DbSession
+) -> dict[str, bool]:
+    old = await pick_settings.load(db)
+    new = await pick_settings.save(db, body.model_dump(exclude_none=True))
+    audit(
+        db,
+        entity_type="site_setting",
+        entity_id=None,
+        action="design_pick_changed",
+        actor_id=current.user.id,
+        ip=client_ip(request),
+        old=old,
+        new=new,
+    )
+    await db.commit()
+    return new
 
 
 class SecurityIn(BaseModel):
@@ -624,16 +847,8 @@ async def put_security(
     chosen = [k for k in SECURITY_KEYS if k in body.systems]
     if chosen == (p.security or []):
         return await _out(db, p, access, current)
-    old = p.version
     p.security = chosen
-    # Смета меняется — новая версия, чтобы сайт предложил пересобрать смету и корзину.
-    # Отделка та же, поэтому картинки и ролик остаются актуальными.
-    p.version += 1
-    await db.execute(
-        update(DesignRender)
-        .where(DesignRender.project_id == p.id, DesignRender.version == old)
-        .values(version=p.version)
-    )
+    await _bump_keep_renders(db, p)
     audit(
         db,
         entity_type="design_project",

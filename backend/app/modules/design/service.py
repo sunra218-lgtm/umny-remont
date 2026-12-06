@@ -12,6 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.money import line_total_kop
 from app.domain.design import (
+    DOOR_DEFAULT_WIDTH,
+    DOOR_KIT,
+    DOOR_SIDES,
+    DOOR_WIDTHS,
     ESTIMATE_SPREAD,
     KIND_RULES,
     KIND_WORKS,
@@ -22,10 +26,12 @@ from app.domain.design import (
     SECURITY_SYSTEMS,
     SLOTS,
     STARTER_MATERIALS,
+    STARTER_SPECS,
     WET,
 )
 from app.models import DesignMaterial, DesignProject, Organization
 from app.modules.catalog.pricelists import norm, org_name, org_prices, platform_prices
+from app.modules.design import pick_settings
 
 DEFAULT_HEIGHT = 2.7
 DOOR_AREA = 1.7
@@ -219,6 +225,61 @@ def auto_select(
     return out
 
 
+# ---------- двери ----------
+
+
+def door_widths(m: DesignMaterial) -> list[int]:
+    """Ширины полотна, см, которые продаёт магазин. Пусто — размер не указан."""
+    texts = [v for k, v in (m.specs or {}).items() if "ширин" in k.lower()]
+    found: set[int] = set()
+    for t in texts or [m.title]:
+        for raw in re.findall(r"\d{2,3}", t):
+            n = int(raw)
+            cm = n // 10 if n >= 400 else n  # 800 мм → 80 см
+            if not texts and n < 400:
+                continue  # в названии верим только миллиметрам: «800 мм»
+            if cm in DOOR_WIDTHS:
+                found.add(cm)
+    return sorted(found)
+
+
+def door_kit_included(m: DesignMaterial) -> list[str]:
+    """Что уже есть в комплекте двери: коробка, наличники, фурнитура, доборы."""
+    specs = m.specs or {}
+    kit = [v for k, v in specs.items() if k.lower().startswith(("комплект", "в комплект"))]
+    text = " ".join([m.title, *kit]).lower()
+    out = []
+    for key, _title, _unit, _rub, words in DOOR_KIT:
+        for w in words:
+            if re.search(rf"(?<!без )\b{w}", text) and not re.search(rf"без\s+{w}", text):
+                out.append(key)
+                break
+    return out
+
+
+def door_opts(project: DesignProject, room: Room) -> dict[str, Any]:
+    """Параметры двери в комнате; пока заказчик не выбрал — типовые."""
+    saved = (project.door_opts or {}).get(room.key, {})
+    width = saved.get("width")
+    return {
+        "width": width if width in DOOR_WIDTHS else DOOR_DEFAULT_WIDTH.get(room.type, 80),
+        "side": saved.get("side") if saved.get("side") in DOOR_SIDES else None,
+        "extension": bool(saved.get("extension", False)),
+        "set": bool(saved),
+    }
+
+
+def approved_slots(project: DesignProject) -> dict[str, list[str]]:
+    """Что утверждено сейчас: утверждение действует, пока в позиции тот же товар."""
+    out: dict[str, list[str]] = {}
+    for room, ok in (project.approved or {}).items():
+        sel = project.selections.get(room, {})
+        slots = [slot for slot, mid in ok.items() if sel.get(slot) == mid]
+        if slots:
+            out[room] = sorted(slots)
+    return out
+
+
 # ---------- оценка стоимости ----------
 
 
@@ -227,6 +288,9 @@ class Line(BaseModel):
     kind: str  # material | work
     room: str | None
     title: str
+    # Какой позиции дизайна принадлежит строка — для карточки товара у заказчика.
+    room_key: str | None = None
+    slot: str | None = None
     qty: float
     unit: str
     packs: int | None = None
@@ -318,6 +382,7 @@ async def estimate(
         else {}
     )
     prices = _Prices(await org_prices(db, org_id), await platform_prices(db))
+    door_kit_on = (await pick_settings.load(db))["door_kit"]
     org = await db.get(Organization, org_id) if org_id else None
     lines: list[Line] = []
     warnings: list[str] = []
@@ -347,12 +412,20 @@ async def estimate(
             packs = math.ceil(qty / m.pack_size - 1e-9) if m.pack_size else None
             # Платим за целые упаковки.
             billed = packs * m.pack_size if packs else qty
+            title = f"{SLOTS[slot]}: {m.title}"
+            opts = door_opts(project, room) if m.kind == "door" and door_kit_on else None
+            if opts:
+                title += f", {opts['width']} см"
+                if opts["side"]:
+                    title += f", {DOOR_SIDES[opts['side']]}"
             lines.append(
                 Line(
                     group="finish",
                     kind="material",
                     room=room.name,
-                    title=f"{SLOTS[slot]}: {m.title}",
+                    room_key=room.key,
+                    slot=slot,
+                    title=title,
                     qty=_r(qty),
                     unit=m.unit,
                     packs=packs,
@@ -366,6 +439,8 @@ async def estimate(
                     billed_qty=_r(billed),
                 )
             )
+            if opts:
+                lines += _door_kit(room, slot, m, opts, base, prices)
             for title, unit, default_rub in KIND_WORKS[m.kind]:
                 price, source = prices.work(title, default_rub)
                 lines.append(
@@ -373,6 +448,8 @@ async def estimate(
                         group="finish",
                         kind="work",
                         room=room.name,
+                        room_key=room.key,
+                        slot=slot,
                         title=title,
                         qty=_r(base),
                         unit=unit,
@@ -448,6 +525,36 @@ async def estimate(
         warnings=warnings,
         security_kop=sum(x.total_kop for x in lines if x.group == "security"),
     )
+
+
+def _door_kit(
+    room: Room, slot: str, m: DesignMaterial, opts: dict[str, Any], doors: float, prices: _Prices
+) -> list[Line]:
+    """К полотну — коробка, наличники и фурнитура (если их нет в комплекте), доборы по выбору."""
+    have = set(door_kit_included(m))
+    out = []
+    for key, title, unit, default_rub, _words in DOOR_KIT:
+        if key in have or (key == "extension" and not opts["extension"]):
+            continue
+        price, source = prices.material(title, default_rub)
+        name = f"{title}, {opts['width']} см"
+        out.append(
+            Line(
+                group="finish",
+                kind="material",
+                room=room.name,
+                room_key=room.key,
+                slot=slot,
+                title=name,
+                qty=_r(doors),
+                unit=unit,
+                unit_price_kop=price,
+                total_kop=_line(doors, price),
+                price_source=source,
+                billed_qty=_r(doors),
+            )
+        )
+    return out
 
 
 # ---------- системы безопасности ----------
@@ -556,9 +663,27 @@ def room_brief(
     }
 
 
+async def seed_specs(db: AsyncSession) -> int:
+    """Карточки стартового каталога: характеристики и описание, если их ещё нет."""
+    n = 0
+    for m in (
+        await db.execute(select(DesignMaterial).where(DesignMaterial.sku.in_(STARTER_SPECS)))
+    ).scalars():
+        specs, about = STARTER_SPECS[m.sku]
+        if not m.specs:
+            m.specs = specs
+            n += 1
+        if not m.description:
+            m.description = about
+        if not m.vendor_code:
+            m.vendor_code = m.sku
+    await db.commit()
+    return n
+
+
 async def seed_materials(db: AsyncSession) -> int:
     if await db.scalar(select(DesignMaterial.id).limit(1)):
-        return 0
+        return await seed_specs(db) and 0
     for (
         sku,
         kind,
@@ -588,6 +713,9 @@ async def seed_materials(db: AsyncSession) -> int:
                 rate=rate,
                 pack_size=pack,
                 pack_title=pack_title,
+                vendor_code=sku,
+                specs=STARTER_SPECS.get(sku, ({}, ""))[0],
+                description=STARTER_SPECS.get(sku, ({}, ""))[1] or None,
             )
         )
     await db.commit()

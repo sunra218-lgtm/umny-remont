@@ -205,7 +205,8 @@ def _cart(est: service.Estimate) -> list[_CartLine]:
             price = line.unit_price_kop
         if qty <= 0:
             continue
-        key = line.material_id or line.title
+        # Двери одной модели, но разной ширины — разные позиции корзины.
+        key = f"{line.material_id or ''}|{title}"
         if key in agg:
             agg[key].qty += qty
         else:

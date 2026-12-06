@@ -13,13 +13,14 @@ import { ErrorNote, Loading, Shell } from "../components";
 import { AiTab } from "./ai-tab";
 import { HelperTab } from "./helper-tab";
 import { BrandTab } from "./brand-tab";
+import { FunctionsTab } from "./functions-tab";
 import { IntakeSwitch } from "./intake-switch";
 import { FactoryTab } from "./factory-tab";
 import { NadzorTab } from "./nadzor-tab";
 import { PartnersTab } from "./partners-tab";
 import { PurchasesSettingsCard } from "./purchases-settings";
 
-type Tab = "pilot" | "nadzor" | "partners" | "brand" | "ai" | "helper" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "functions" | "nadzor" | "partners" | "brand" | "ai" | "helper" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -33,6 +34,7 @@ export default function AdminPage() {
         {(
           [
             ["pilot", "Пилот"],
+            ["functions", "Функции"],
             ["nadzor", "Надзор и CRM"],
             ["partners", "Партнёры"],
             ["brand", "Фирменный стиль"],
@@ -54,6 +56,7 @@ export default function AdminPage() {
         ))}
       </div>
       {tab === "pilot" && <PilotTab />}
+      {tab === "functions" && <FunctionsTab />}
       {tab === "nadzor" && <NadzorTab />}
       {tab === "partners" && <PartnersTab />}
       {tab === "brand" && <BrandTab />}
