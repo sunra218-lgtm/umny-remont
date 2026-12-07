@@ -188,7 +188,13 @@
      "specifyBody": "json",
      "jsonBody": "={{ JSON.stringify({prompt:$json.image_prompt, image_size:(JSON.parse($('Load project').first().json.script_text).fmt==='h'?'landscape_16_9':'portrait_16_9'), num_images:1}) }}",
      "options": {
-      "timeout": 120000
+      "timeout": 120000,
+      "batching": {
+       "batch": {
+        "batchSize": 1,
+        "batchInterval": 1500
+       }
+      }
      },
      "authentication": "genericCredentialType",
      "genericAuthType": "httpHeaderAuth"
@@ -206,7 +212,9 @@
       "name": "fal.ai"
      }
     },
-    "retryOnFail": false
+    "retryOnFail": true,
+    "maxTries": 5,
+    "waitBetweenTries": 5000
    },
    {
     "parameters": {
@@ -253,7 +261,9 @@
       "name": "fal.ai"
      }
     },
-    "retryOnFail": false
+    "retryOnFail": true,
+    "maxTries": 5,
+    "waitBetweenTries": 5000
    },
    {
     "parameters": {
@@ -294,7 +304,9 @@
       "name": "fal.ai"
      }
     },
-    "retryOnFail": false
+    "retryOnFail": true,
+    "maxTries": 5,
+    "waitBetweenTries": 5000
    },
    {
     "parameters": {

@@ -304,6 +304,12 @@ def p2(base: dict) -> dict:
     wf["connections"]["Свои кадры?"] = {
         "main": [[{"node": "Video", "type": "main", "index": 0}], [{"node": "Image", "type": "main", "index": 0}]]
     }
+    # Лимит запросов fal («too many requests»), когда несколько роликов делаются одновременно:
+    # повтор до 5 раз с паузой 5 с, картинки — по одной с паузой.
+    for name in ("Image", "Video", "TTS"):
+        n = node(wf, name)
+        n.update(retryOnFail=True, maxTries=5, waitBetweenTries=5000)
+    node(wf, "Image")["parameters"]["options"]["batching"] = {"batch": {"batchSize": 1, "batchInterval": 1500}}
     # Субтитры на языке сценария.
     # Без озвучки — субтитры из текста сценария (SRT), с озвучкой — распознавание голоса.
     cap = node(wf, "Captions")["parameters"]
