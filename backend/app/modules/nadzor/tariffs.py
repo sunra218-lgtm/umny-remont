@@ -44,7 +44,7 @@ CRM_PLANS: tuple[str, ...] = ("crew", "company", "pro")
 SETTING_KEY = "nadzor"
 
 # Версии оферт: меняются вместе с текстом на сайте (web/app/(site)/legal/...).
-SUPERVISION_OFFER_VERSION = "2026-12-v1"
+SUPERVISION_OFFER_VERSION = "2026-12-v2"
 CRM_OFFER_VERSION = "2026-12-v1"
 
 # Знаков после запятой у валюты (ISO 4217). Для всех валют запуска — 2.

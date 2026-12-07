@@ -165,11 +165,14 @@ export default function CabinetPage() {
                   ? "Обработка персональных данных"
                   : c.type === "marketing"
                     ? "Новости и предложения"
-                    : "Фото и видео в квартире"}
+                    : c.type === "design_content"
+                      ? "Непринятые варианты дизайна в роликах moonra"
+                      : "Фото и видео в квартире"}
               </b>
               <span className="muted">
                 {formatDate(c.granted_at)} · версия {c.text_version}
               </span>
+              {c.type === "design_content" && <RevokeConsent type="design_content" reload={reload} />}
             </li>
           ))}
         </ul>
@@ -184,6 +187,10 @@ export default function CabinetPage() {
             новости и предложения
           </a>
           ,{" "}
+          <a href="/legal/content-consent" target="_blank" rel="noreferrer">
+            непринятые варианты дизайна
+          </a>
+          ,{" "}
           <a href="/legal/personal-data" target="_blank" rel="noreferrer">
             политика
           </a>
@@ -193,6 +200,26 @@ export default function CabinetPage() {
       </section>
       <Notifications />
     </Shell>
+  );
+}
+
+/** Необязательное согласие, которое можно отозвать в один клик. */
+function RevokeConsent({ type, reload }: { type: string; reload: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="secondary small"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void api(`/me/consents/${type}`, { method: "DELETE" })
+          .then(reload)
+          .finally(() => setBusy(false));
+      }}
+    >
+      Отозвать
+    </button>
   );
 }
 

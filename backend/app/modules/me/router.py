@@ -141,6 +141,10 @@ async def revoke(
             actor_id=current.id,
             ip=client_ip(request),
         )
+    if consent_type == ConsentType.design_content:
+        from app.modules.design.content import withdraw
+
+        await withdraw(db, current.id)
     await db.commit()
     return await _me_out(current, db)
 

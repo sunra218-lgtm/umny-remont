@@ -7,9 +7,9 @@ import { DocLang } from "../lang-links";
 
 // Версия совпадает с SUPERVISION_OFFER_VERSION на сервере (app/modules/nadzor/tariffs.py):
 // она записывается при выборе тарифа. Меняете текст — меняете версию в обоих местах.
-const VERSION = "2026-12-v1";
-const DATE_RU = "2 декабря 2026 г.";
-const DATE_EN = "2 December 2026";
+const VERSION = "2026-12-v2";
+const DATE_RU = "7 декабря 2026 г.";
+const DATE_EN = "7 December 2026";
 
 export const metadata: Metadata = {
   title: `Оферта на надзор за ремонтом — ${site.brand}`,
@@ -60,6 +60,12 @@ function OfferRu() {
       </ul>
       <p>
         Отметка «можно платить» — рекомендация Исполнителя по итогам приёмки. Решение об оплате подрядчику Заказчик принимает сам.
+      </p>
+      <p>
+        Дизайн-проект — если он входит в тариф или включён на объекте. Сколько вариантов дизайна, картинок комнат и видео-визуализаций входит в тариф, указано на
+        странице <Link href="/servis">«Сервис и тарифы»</Link> и в личном кабинете на странице дизайна; там же видно, сколько уже использовано. Сверх этого — по
+        согласованию с куратором. Варианты дизайна, которые не вошли в итоговый проект, Исполнитель использует в своих материалах только с отдельного необязательного
+        согласия Заказчика и без данных о Заказчике и квартире (<Link href="/legal/content-consent">условия согласия</Link>).
       </p>
       <h2>4. Тарифы и оплата</h2>
       <p>
@@ -121,6 +127,12 @@ function OfferEn() {
         <li>an online dashboard with renovation stages and a status for each: “accepted — OK to pay” or “not accepted — don't pay”.</li>
       </ul>
       <p>The “OK to pay” status is the Provider's recommendation based on the acceptance. The Client decides on paying the contractor.</p>
+      <p>
+        Design project — if the plan includes it or it is enabled for the project. The number of design options, room images and video walkthroughs included in
+        each plan is shown on the <Link href="/servis?lang=en">Service and plans</Link> page and on the design page of the dashboard, together with how many are used.
+        More by agreement with the curator. Design options that did not make it into the final project are used in the Provider's own materials only with the
+        Client's separate optional consent and without any data about the Client or the apartment.
+      </p>
       <h2>4. Plans and payment</h2>
       <p>
         The Start, Standard and Lux plans, with a price per square metre and a minimum price per project, are published on the{" "}

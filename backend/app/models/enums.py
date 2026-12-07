@@ -189,6 +189,8 @@ class ConsentType(StrEnum):
     pd_processing = "pd_processing"
     photo_video = "photo_video"
     marketing = "marketing"
+    # Непринятые варианты дизайна (картинки и ролики без данных о квартире) — в наши ролики.
+    design_content = "design_content"
 
 
 class NotificationChannel(StrEnum):

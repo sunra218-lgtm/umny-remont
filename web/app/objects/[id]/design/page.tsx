@@ -12,6 +12,7 @@ import { ErrorNote, Loading, Shell } from "../../../components";
 import { BrigadePicker, HandoffPanel, type HandoffResult } from "../../../design-flow";
 import { ApprovalBar, MaterialDialog, SlotList, allSlots, isApproved, type SlotRef } from "../../../material-card";
 import { DesignerChat } from "../../../designer-chat";
+import { DesignQuotaCard } from "../../../design-quota";
 import { DesignTabs, DesignViewer, Step, useDesignTab, useOpenSteps } from "../../../design-view";
 import { SecurityPanel } from "../../../security";
 import { RoomDecor, SoulPanel, type Decor, type Soul } from "../../../soul";
@@ -139,6 +140,10 @@ export default function DesignPage() {
       </p>
       <h1>Дизайн-проект</h1>
       <ErrorNote text={error} />
+      <DesignQuotaCard
+        objectId={id}
+        refresh={`${project?.version ?? 0}:${project?.renders.length ?? 0}:${project?.renders.filter((r) => r.status === "done").length ?? 0}:${project?.video_status ?? ""}`}
+      />
       <DesignerChat objectId={id} refresh={`${project?.updated_at ?? ""}:${project?.pricing_org_id ?? ""}`} />
       {project && <DesignTabs tab={tab} onTab={setTab} pictures={pictures} />}
       {project && tab === "view" ? (

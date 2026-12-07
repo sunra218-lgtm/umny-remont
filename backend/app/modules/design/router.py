@@ -34,14 +34,21 @@ from app.domain.design import (
     STYLE_KEYS,
     STYLES,
 )
-from app.models import DesignMaterial, DesignProject, DesignRender, Organization, StoreFeed
+from app.models import (
+    DesignMaterial,
+    DesignProject,
+    DesignRender,
+    DesignVideo,
+    Organization,
+    StoreFeed,
+)
 from app.models.enums import OrgRole
 from app.modules.ai import privacy
 from app.modules.ai import settings as ai_settings
 from app.modules.catalog.pricelists import org_name
 from app.modules.design import handoff as flow
 from app.modules.design import integrations as ext
-from app.modules.design import pick_settings, service
+from app.modules.design import pick_settings, quota, service
 from app.modules.design.service import Estimate, Room, SecurityOffer
 from app.modules.factory import client as factory
 from app.modules.factory import settings as factory_settings
@@ -916,11 +923,16 @@ async def order_renders(
             )
         ).scalars()
     }
+    todo = [
+        Room(**r)
+        for r in p.rooms
+        if r["key"] not in existing and (only is None or r["key"] == only)
+    ]
+    # Лимиты тарифа (админка → «Дизайн и контент»). Администратор может дорисовать сверх них.
+    if not access.is_admin:
+        await quota.check_renders(db, access.obj, p, len(todo))
     mats = {str(m.id): m for m in await service.active_materials(db)}
-    for r in p.rooms:
-        room = Room(**r)
-        if room.key in existing or (only is not None and room.key != only):
-            continue
+    for room in todo:
         brief = service.room_brief(p, room, mats)
         db.add(
             DesignRender(
@@ -928,6 +940,7 @@ async def order_renders(
                 project_id=p.id,
                 room_key=room.key,
                 version=p.version,
+                style=p.style,
                 status="queued",
                 # Обезличенное описание комнаты; текст запроса собирается под сервис.
                 prompt=json.dumps(privacy.brief_for_ai(p.style, brief), ensure_ascii=False),
@@ -1003,6 +1016,8 @@ async def order_video(
     conn = await factory_settings.load(db)
     if conn is None:
         raise Problem(409, "video-off", "Ролики подключим, когда будет готов контент-завод")
+    if not access.is_admin:
+        await quota.check_video(db, access.obj, p)
     mats = {str(m.id): m for m in await service.active_materials(db)}
     est = await service.estimate(db, p)
     p.video_job_id = None
@@ -1011,6 +1026,17 @@ async def order_video(
     except Exception:  # noqa: BLE001
         raise Problem(502, "video-failed", "Контент-завод не ответил, попробуйте позже") from None
     p.video_status, p.video_url, p.video_requested_at = "processing", None, utcnow()
+    # История роликов: для лимита по тарифу и чтобы прежние ролики не терялись после правок.
+    db.add(
+        DesignVideo(
+            id=uuid7(),
+            project_id=p.id,
+            version=p.version,
+            style=p.style,
+            job_id=p.video_job_id,
+            status="processing",
+        )
+    )
     audit(
         db,
         entity_type="design_project",
