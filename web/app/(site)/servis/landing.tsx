@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { majorMoney, type Lang } from "@/lib/i18n";
 
 import { useServisPage } from "../_ui/servis-link";
+import { ServisJourney } from "./journey";
 
 /**
  * Публичная страница модели «сервис без взаиморасчётов» (файл 09 в umny-remont-2.3):
@@ -18,6 +19,7 @@ type ServiceCode = "control" | "project" | "builder";
 type Tariff = {
   code: string;
   price_m2: string;
+  min_price: string;
   base_price: string;
   included_m2: string;
   monthly_price: string | null;
@@ -51,6 +53,7 @@ const TEXT = {
     sub: "Мы не держим и не замораживаем ваши деньги. Договор и оплата работ — между вами и строителем. Нам вы платите только за сервис: дизайн-проект, смету, подбор материалов, контроль этапов и приёмщика, если он нужен.",
     start: "Начать",
     tariffsBtn: "Тарифы",
+    pathBtn: "Путь клиента и пример цены",
     diffEyebrow: "Что это значит",
     diffTitle: "Деньги у вас, порядок — у нас",
     diff: [
@@ -58,23 +61,6 @@ const TEXT = {
       ["Прямой договор", "Договор подряда — между вами и строителем. Мы готовим договор, отчёты и акты этапов в кабинете."],
       ["Фиксированная цена сервиса", "Наша плата — цена тарифа, а не процент от сметы. Сколько стоит ремонт, на неё не влияет."],
       ["Приёмщик по желанию", "Этап можно принять самому по фотоотчёту или заказать выезд нашего приёмщика."],
-    ],
-    whatEyebrow: "Что делает сервис",
-    whatTitle: "Всё, кроме самих работ и расчётов за них",
-    what: [
-      ["Дизайн-проект", "Визуализации комнат и ведомость материалов — в тарифе «Проект + Контроль»."],
-      ["Смета", "По ценам вашей бригады, по этапам, с понятными строками."],
-      ["Материалы", "Позиции с артикулами и ссылками на магазины. Можно купить самому и отметить покупку по чеку."],
-      ["Контроль", "Отчёты по этапам, замечания и акты в одном кабинете у вас и у строителя."],
-      ["Приёмщик", "Эксперт выезжает на объект и принимает этап или весь ремонт. Платите только за заказанные выезды."],
-    ],
-    howEyebrow: "Как это работает",
-    howTitle: "Четыре шага",
-    steps: [
-      ["Добавьте квартиру", "Укажите площадь и выберите тариф. Строителя можно пригласить в кабинет сразу."],
-      ["Проект и смета", "Получаете смету по ценам строителя и список материалов, а в «Проект + Контроль» — ещё и дизайн-проект."],
-      ["Работы по этапам", "Строитель отчитывается по каждому этапу фото в кабинете."],
-      ["Приняли — заплатили", "Принимаете этап сами или с приёмщиком и платите строителю напрямую, по вашему договору."],
     ],
     tariffsEyebrow: "Тарифы",
     tariffsTitle: "Тарифы сервиса",
@@ -142,6 +128,7 @@ const TEXT = {
     sub: "We never hold or freeze your money. The works contract and payments are between you and your builder. You pay us only for the service: design project, estimate, materials, stage control and an inspector when you need one.",
     start: "Get started",
     tariffsBtn: "Plans",
+    pathBtn: "Client journey and sample price",
     diffEyebrow: "What it means",
     diffTitle: "Your money stays with you",
     diff: [
@@ -152,23 +139,6 @@ const TEXT = {
       ],
       ["Fixed service price", "Our fee is the plan price, not a percentage of the estimate."],
       ["Inspector on demand", "Accept a stage yourself from the photo report or book our inspector's visit."],
-    ],
-    whatEyebrow: "What the service does",
-    whatTitle: "Everything except the works and paying for them",
-    what: [
-      ["Design project", "Room visualisations and a materials list — in the Design + Control plan."],
-      ["Estimate", "At your crew's prices, by stage, with clear lines."],
-      ["Materials", "Items with product codes and store links. Buy yourself and log the purchase with a receipt."],
-      ["Control", "Stage reports, remarks and acts in one dashboard for you and the builder."],
-      ["Inspector", "An expert visits the site and accepts a stage or the whole renovation. Pay only for visits you book."],
-    ],
-    howEyebrow: "How it works",
-    howTitle: "Four steps",
-    steps: [
-      ["Add your apartment", "Enter the area and choose a plan. Invite your builder to the dashboard right away."],
-      ["Design and estimate", "Get an estimate at the builder's prices and a materials list; Design + Control adds a design project."],
-      ["Works by stage", "The builder reports every stage with photos in the dashboard."],
-      ["Accept, then pay", "Accept the stage yourself or with an inspector and pay the builder directly under your contract."],
     ],
     tariffsEyebrow: "Plans",
     tariffsTitle: "Service plans",
@@ -287,6 +257,9 @@ export function ServisLanding({ lang }: { lang: Lang }) {
             <a href="/objects" className="btn btn-gold" data-cta="servis-hero-start">
               {T.start}
             </a>
+            <a href="#put" className="btn btn-ghost">
+              {T.pathBtn}
+            </a>
             <a href="#tariffs" className="btn btn-ghost">
               {T.tariffsBtn}
             </a>
@@ -311,40 +284,15 @@ export function ServisLanding({ lang }: { lang: Lang }) {
         </div>
       </section>
 
-      <section className="block">
-        <div className="wrap">
-          <div className="head">
-            <span className="eyebrow">{T.whatEyebrow}</span>
-            <h2>{T.whatTitle}</h2>
-          </div>
-          <div className="cards">
-            {T.what.map(([title, text]) => (
-              <div className="card" key={title}>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="block light">
-        <div className="wrap">
-          <div className="head">
-            <span className="eyebrow">{T.howEyebrow}</span>
-            <h2>{T.howTitle}</h2>
-          </div>
-          <div className="flow">
-            {T.steps.map(([title, text], i) => (
-              <div key={title}>
-                <b>{String(i + 1).padStart(2, "0")}</b>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      {country && (
+        <ServisJourney
+          lang={lang}
+          currency={country.currency}
+          control={tariff("control")}
+          project={tariff("project")}
+          inspector={country.inspector}
+        />
+      )}
 
       <section className="block" id="tariffs">
         <div className="wrap">
