@@ -27,6 +27,8 @@ class SiteSettingsOut(BaseModel):
     brand: Brand
     # Принимает ли сайт заявки и новые регистрации (переключатель «Приём заявок» в админке).
     intake_open: bool
+    # Показывать ли публичную страницу /servis «Сервис и тарифы» и ссылки на неё.
+    servis_page: bool = True
 
 
 class IntakeIn(BaseModel):
@@ -35,6 +37,10 @@ class IntakeIn(BaseModel):
 
 class BrandIn(BaseModel):
     brand: Brand
+
+
+class ServisPageIn(BaseModel):
+    on: bool
 
 
 async def _brand(db: DbSession) -> Brand:
@@ -50,6 +56,19 @@ async def intake_open(db: AsyncSession) -> bool:
     return row.value
 
 
+async def servis_page_on(db: AsyncSession) -> bool:
+    row = await db.get(SiteSetting, "servis_page")
+    return row.value if row is not None and isinstance(row.value, bool) else True
+
+
+async def _settings(db: AsyncSession) -> SiteSettingsOut:
+    return SiteSettingsOut(
+        brand=await _brand(db),  # type: ignore[arg-type]
+        intake_open=await intake_open(db),
+        servis_page=await servis_page_on(db),
+    )
+
+
 async def require_intake(db: AsyncSession) -> None:
     """Пока приём закрыт, персональные данные новых людей не собираем."""
     if not await intake_open(db):
@@ -63,7 +82,7 @@ async def require_intake(db: AsyncSession) -> None:
 
 @router.get("/site/settings", response_model=SiteSettingsOut, summary="Настройки сайта")
 async def get_site_settings(db: DbSession) -> SiteSettingsOut:
-    return SiteSettingsOut(brand=await _brand(db), intake_open=await intake_open(db))
+    return await _settings(db)
 
 
 @router.put("/admin/site/intake", response_model=SiteSettingsOut, summary="Приём заявок")
@@ -87,7 +106,7 @@ async def set_intake(
         new={"open": body.open},
     )
     await db.commit()
-    return SiteSettingsOut(brand=await _brand(db), intake_open=body.open)
+    return await _settings(db)
 
 
 @router.put("/admin/site/brand", response_model=SiteSettingsOut, summary="Сменить фирменный стиль")
@@ -111,4 +130,30 @@ async def set_brand(
         new={"brand": body.brand},
     )
     await db.commit()
-    return SiteSettingsOut(brand=body.brand, intake_open=await intake_open(db))
+    return await _settings(db)
+
+
+@router.put(
+    "/admin/site/servis-page", response_model=SiteSettingsOut, summary="Страница «Сервис и тарифы»"
+)
+async def set_servis_page(
+    body: ServisPageIn, current: PlatformAdmin, request: Request, db: DbSession
+) -> SiteSettingsOut:
+    old = await servis_page_on(db)
+    row = await db.get(SiteSetting, "servis_page")
+    if row is None:
+        db.add(SiteSetting(key="servis_page", value=body.on))
+    else:
+        row.value = body.on
+    audit(
+        db,
+        entity_type="site_setting",
+        entity_id=None,
+        action="servis_page_changed",
+        actor_id=current.user.id,
+        ip=client_ip(request),
+        old={"on": old},
+        new={"on": body.on},
+    )
+    await db.commit()
+    return await _settings(db)

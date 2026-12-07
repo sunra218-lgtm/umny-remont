@@ -6,6 +6,8 @@ import { api, errorText } from "@/lib/api";
 
 import { ErrorNote } from "../components";
 
+import { ServisPageSwitch } from "./servis-page-switch";
+
 type Pick = { approval: boolean; door_kit: boolean };
 
 const ITEMS: { key: keyof Pick; title: string; on: string; off: string }[] = [
@@ -49,28 +51,31 @@ export function FunctionsTab() {
   }
 
   return (
-    <div className="card">
-      <h2 style={{ marginTop: 0 }}>Подбор отделки в дизайн-проекте</h2>
-      <p className="muted">
-        Карточка товара с фото, артикулом, характеристиками и вариантами на замену есть всегда. Остальное включается
-        здесь для всех объектов сразу. Модуль «Дизайн-проект» целиком включается на каждом объекте.
-      </p>
-      {ITEMS.map((it) => (
-        <div key={it.key} className="boxed" style={{ marginBottom: 12 }}>
-          <div className="row between">
-            <b>
-              {it.title}: {pick ? (pick[it.key] ? "включено" : "выключено") : "…"}
-            </b>
-            <button type="button" className="secondary small" disabled={busy || !pick} onClick={() => void toggle(it.key)}>
-              {pick?.[it.key] ? "Выключить" : "Включить"}
-            </button>
+    <>
+      <ServisPageSwitch />
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Подбор отделки в дизайн-проекте</h2>
+        <p className="muted">
+          Карточка товара с фото, артикулом, характеристиками и вариантами на замену есть всегда. Остальное включается здесь для всех
+          объектов сразу. Модуль «Дизайн-проект» целиком включается на каждом объекте.
+        </p>
+        {ITEMS.map((it) => (
+          <div key={it.key} className="boxed" style={{ marginBottom: 12 }}>
+            <div className="row between">
+              <b>
+                {it.title}: {pick ? (pick[it.key] ? "включено" : "выключено") : "…"}
+              </b>
+              <button type="button" className="secondary small" disabled={busy || !pick} onClick={() => void toggle(it.key)}>
+                {pick?.[it.key] ? "Выключить" : "Включить"}
+              </button>
+            </div>
+            <p className="muted small" style={{ margin: "6px 0 0" }}>
+              {pick && !pick[it.key] ? it.off : it.on}
+            </p>
           </div>
-          <p className="muted small" style={{ margin: "6px 0 0" }}>
-            {pick && !pick[it.key] ? it.off : it.on}
-          </p>
-        </div>
-      ))}
-      <ErrorNote text={error} />
-    </div>
+        ))}
+        <ErrorNote text={error} />
+      </div>
+    </>
   );
 }
