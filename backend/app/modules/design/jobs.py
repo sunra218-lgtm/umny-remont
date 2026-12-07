@@ -4,13 +4,13 @@ import logging
 from datetime import timedelta
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import uuid7
 from app.core.security import utcnow
 from app.core.storage import get_storage
-from app.models import DesignProject, DesignRender
+from app.models import DesignProject, DesignRender, DesignVideo
 from app.modules.ai import images
 from app.modules.ai import settings as ai_settings
 from app.modules.factory import client as factory
@@ -110,6 +110,12 @@ async def poll_videos(db: AsyncSession) -> int:
                     ready += 1
                 elif st.status == "failed":
                     p.video_status = "failed"
+            if p.video_job_id and p.video_status != "processing":
+                await db.execute(
+                    update(DesignVideo)
+                    .where(DesignVideo.job_id == p.video_job_id, DesignVideo.project_id == p.id)
+                    .values(status=p.video_status, url=p.video_url)
+                )
         except Exception as exc:  # noqa: BLE001
             log.warning("Ролик проекта %s: %s", p.id, exc)
         await db.commit()

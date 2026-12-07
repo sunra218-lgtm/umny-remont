@@ -141,6 +141,8 @@ class DesignRender(UUIDPk, Timestamps, Base):
     )
     room_key: Mapped[str] = mapped_column(String(20), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Стиль, в котором нарисована картинка: разные стили — разные варианты дизайна по тарифу.
+    style: Mapped[str | None] = mapped_column(String(20))
     # queued → running → done | failed
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="queued")
     prompt: Mapped[str] = mapped_column(Text, nullable=False)

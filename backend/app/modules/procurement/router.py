@@ -32,6 +32,7 @@ from app.domain import modules
 from app.domain.statuses import ensure_transition
 from app.models import (
     CameraFrame,
+    ContentItem,
     Delivery,
     DesignerPhoto,
     DesignProject,
@@ -535,6 +536,7 @@ async def file_content(
         "render",
         "designer",
         "receipt",
+        "content",
     ],
     file_id: uuid.UUID,
     exp: int,
@@ -562,6 +564,10 @@ async def file_content(
     elif kind == "render":
         rr = await db.get(DesignRender, file_id)
         key, content_type = (rr.storage_key, "image/jpeg") if rr else (None, None)
+    elif kind == "content":
+        ci = await db.get(ContentItem, file_id)
+        ok = ci is not None and ci.status != "withdrawn"
+        key, content_type = (ci.storage_key, "image/jpeg") if ok and ci else (None, None)
     elif kind == "receipt":
         op = await db.get(OwnPurchase, file_id)
         key, content_type = (op.doc_key, op.doc_type) if op else (None, None)

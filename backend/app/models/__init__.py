@@ -1,5 +1,6 @@
 from app.models.base import Base
 from app.models.cameras import Camera, CameraFrame
+from app.models.content import ContentItem, DesignVideo
 from app.models.design import (
     DesignMaterial,
     DesignProject,
@@ -76,6 +77,8 @@ __all__ = [
     "PartnerReward",
     "SiteSetting",
     "PromoVideo",
+    "ContentItem",
+    "DesignVideo",
     "CrmSubscription",
     "PlatformCharge",
     "SupervisionPlan",

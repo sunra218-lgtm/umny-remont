@@ -32,15 +32,20 @@ async def has_active_consent(db: AsyncSession, user_id: uuid.UUID, kind: Consent
     return found.first() is not None
 
 
-def grant_consent(db: AsyncSession, user_id: uuid.UUID, kind: ConsentType, ip: str | None) -> None:
-    db.add(
-        Consent(
-            user_id=user_id,
-            type=kind,
-            text_version=get_settings().consent_text_version,
-            ip=ip,
-        )
-    )
+def grant_consent(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    kind: ConsentType,
+    ip: str | None,
+    version: str | None = None,
+) -> None:
+    """version — у согласий со своим текстом и своей редакцией (например, design_content)."""
+    if version is None and kind == ConsentType.design_content:
+        from app.modules.design.content import CONTENT_CONSENT_VERSION
+
+        version = CONTENT_CONSENT_VERSION
+    version = version or get_settings().consent_text_version
+    db.add(Consent(user_id=user_id, type=kind, text_version=version, ip=ip))
     audit(
         db,
         entity_type="consent",
@@ -48,7 +53,7 @@ def grant_consent(db: AsyncSession, user_id: uuid.UUID, kind: ConsentType, ip: s
         action=f"consent.granted.{kind}",
         actor_id=user_id,
         ip=ip,
-        new={"type": kind, "text_version": get_settings().consent_text_version},
+        new={"type": kind, "text_version": version},
     )
 
 
