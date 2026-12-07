@@ -8,6 +8,7 @@ import { ClientMobileBar, Examples, HeroVisual, ScrollButton } from "./_ui/clien
 import { Icon } from "./_ui/icons";
 import { OfferPillars } from "./_ui/offer";
 import { LeadForm } from "./_ui/lead-form";
+import { ServisBanner } from "./_ui/servis-link";
 import { XRay } from "./_ui/xray";
 
 export const metadata: Metadata = {
@@ -210,6 +211,9 @@ export default function ClientsPage() {
           </p>
         </div>
       </section>
+
+      {/* 1а. Новая модель: сервис без взаиморасчётов (выключатель в админке «Функции») */}
+      <ServisBanner />
 
       {/* 2. Калькулятор */}
       <section className="block" id="calc">

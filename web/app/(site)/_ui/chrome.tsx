@@ -8,6 +8,7 @@ import { site } from "@/data/site";
 import { useAuth } from "@/lib/auth";
 
 import { Icon } from "./icons";
+import { useServisPage } from "./servis-link";
 
 const NAV = [
   { href: "/", label: "Заказчикам" },
@@ -26,8 +27,13 @@ export function SiteHeader() {
   const pathname = usePathname();
   const { me } = useAuth();
   const [open, setOpen] = useState(false);
+  const servis = useServisPage();
   useEffect(() => setOpen(false), [pathname]);
-  const nav = site.marketplaceUrl ? [...NAV.slice(0, 1), { href: site.marketplaceUrl, label: "Маркетплейс" }, ...NAV.slice(1)] : NAV;
+  const extra = [
+    ...(servis ? [{ href: "/servis", label: "Тарифы" }] : []),
+    ...(site.marketplaceUrl ? [{ href: site.marketplaceUrl, label: "Маркетплейс" }] : []),
+  ];
+  const nav = [...NAV.slice(0, 1), ...extra, ...NAV.slice(1)];
   const cabinet = me ? (me.is_platform_admin ? "/admin" : "/objects") : "/login";
   return (
     <header className="s-header">
@@ -63,6 +69,7 @@ function companyLine(): string {
 
 export function SiteFooter() {
   const c = site.contacts;
+  const servis = useServisPage();
   return (
     <footer className="s-footer">
       <div className="wrap">
@@ -87,6 +94,7 @@ export function SiteFooter() {
           </div>
           <div>
             <h4>Услуги</h4>
+            {servis && <Link href="/servis">Сервис и тарифы без взаиморасчётов</Link>}
             <Link href="/uslugi/remont-kvartiry-pod-klyuch">Ремонт под ключ</Link>
             <Link href="/uslugi/dizayn-proekt-so-smetoy">Дизайн-проект со сметой</Link>
             <Link href="/uslugi/priemka-remonta">Приёмка ремонта</Link>

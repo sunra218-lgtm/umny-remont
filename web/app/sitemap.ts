@@ -9,6 +9,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const latest = articles.reduce((m, a) => ((a.updated ?? a.date) > m ? (a.updated ?? a.date) : m), "2026-12-03");
   const pages: MetadataRoute.Sitemap = [
     { url: url("/"), changeFrequency: "weekly", priority: 1 },
+    { url: url("/servis"), changeFrequency: "monthly", priority: 0.9, alternates: { languages: { ru: url("/servis"), en: url("/servis?lang=en") } } },
     { url: url("/nadzor"), changeFrequency: "monthly", priority: 0.9, alternates: { languages: { ru: url("/nadzor"), en: url("/nadzor?lang=en") } } },
     { url: url("/uslugi"), changeFrequency: "weekly", priority: 0.9 },
     { url: url("/builders"), changeFrequency: "monthly", priority: 0.8 },
