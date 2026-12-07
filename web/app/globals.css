@@ -1840,6 +1840,28 @@ label.file-btn:focus-within {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
 
+.factory-journeys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.journey-strip {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.journey-strip img {
+  height: 120px;
+  width: auto;
+  border-radius: 6px;
+  border: 1px solid var(--line, #ddd);
+  flex: 0 0 auto;
+}
+
 .factory-ideas {
   display: grid;
   gap: 12px;

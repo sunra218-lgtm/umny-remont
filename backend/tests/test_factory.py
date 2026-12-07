@@ -165,3 +165,69 @@ async def test_ideas_helper(  # type: ignore[no-untyped-def]
         "/api/v1/admin/factory/ideas", json={"audience": "app"}, headers={**admin, **idem()}
     )
     assert r.status_code == 502
+
+
+async def test_journey_videos(  # type: ignore[no-untyped-def]
+    client: AsyncClient, admin: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Готовые ролики «Путь клиента»: свои кадры с сайта, фиксированная озвучка, выключатель."""
+    from pathlib import Path
+
+    s = get_settings()
+    monkeypatch.setattr(s, "content_factory_url", None)
+    monkeypatch.setattr(s, "content_factory_key", None)
+    monkeypatch.setattr(s, "public_base_url", "https://moonra.example")
+    await _put(client, admin, {"url": "https://n8n.example/webhook/moonra"})
+    sent: list[dict] = []  # type: ignore[type-arg]
+
+    async def fake_order(conn, brief):  # type: ignore[no-untyped-def]
+        sent.append(brief)
+        return "promo-j"
+
+    monkeypatch.setattr(factory, "order", fake_order)
+
+    r = await client.get("/api/v1/admin/factory/journeys", headers=admin)
+    out = r.json()
+    assert r.status_code == 200 and out["enabled"] and out["ready"]
+    assert [j["id"] for j in out["items"]] == ["J1", "J2", "J3", "J4", "J5"]
+    # Все кадры лежат на сайте в обоих форматах.
+    public = Path(__file__).resolve().parents[2] / "web" / "public"
+    for j in out["items"]:
+        assert 6 <= len(j["frames"]) <= 12 and 30 <= j["seconds"] <= 60
+        for f in j["frames"]:
+            assert (public / f["preview"].lstrip("/")).is_file()
+            assert (public / f["preview"].lstrip("/").replace("/v/", "/h/")).is_file()
+        assert "лучшая цена" not in j["narration"].lower()
+
+    url = "/api/v1/admin/factory/journeys/J3/order"
+    r = await client.post(url, json={"orientation": "horizontal"}, headers={**admin, **idem()})
+    assert r.status_code == 200, r.text
+    b = sent[0]
+    assert b["kind"] == "ad" and b["orientation"] == "horizontal" and b["voice"] is True
+    assert b["frames"][0] == {
+        "url": "https://moonra.example/promo/put-klienta/j3/h/01.jpg",
+        "dur": 5,
+    }
+    assert b["narration"].startswith("Один и тот же ремонт") and b["title"]
+    assert r.json()["videos"][0]["idea"].startswith("Путь клиента J3")
+    assert (
+        await client.post(
+            "/api/v1/admin/factory/journeys/J9/order", json={}, headers={**admin, **idem()}
+        )
+    ).status_code == 404
+
+    # Выключили — заказать нельзя.
+    r = await client.put(
+        "/api/v1/admin/factory/journeys/switch", json={"on": False}, headers={**admin, **idem()}
+    )
+    assert r.json()["enabled"] is False
+    r = await client.post(url, json={}, headers={**admin, **idem()})
+    assert r.status_code == 409 and len(sent) == 1
+
+    # Без https-адреса сайта завод кадры не заберёт.
+    await client.put(
+        "/api/v1/admin/factory/journeys/switch", json={"on": True}, headers={**admin, **idem()}
+    )
+    monkeypatch.setattr(s, "public_base_url", "http://localhost:3000")
+    r = await client.post(url, json={}, headers={**admin, **idem()})
+    assert r.status_code == 409 and r.json()["type"].endswith("no-public-url")
