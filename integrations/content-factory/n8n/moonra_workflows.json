@@ -49,7 +49,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const a=$('Args').first().json; const p=$('Load project').first().json; const s=JSON.parse(p.script_text||'{}');\nconst own=(s.scenes||[]).slice(0,4).length>0 && (s.scenes||[]).slice(0,4).every(x=>typeof x.image_url==='string'&&x.image_url.startsWith('https://'));\nconst img=own?[]:[1,2,3,4].map(i=>`('img${i}','fal','fal-ai/flux/schnell','image')`);\nconst tts=s.voice?[`('tts','fal','fal-ai/elevenlabs/tts/turbo-v2.5','tts')`]:[];\nconst ops=[...img, ...[1,2,3,4].map(i=>`('vid${i}','fal','minimax/h3-max-turbo/image-to-video','video_5s')`), ...tts].join(',');\nreturn [{json:{own, sql:`WITH r AS (SELECT o.k, b.* FROM (VALUES ${ops}) o(k,prov,model,op)\n CROSS JOIN LATERAL budget_reserve('${a.pid}:'||${a.att}||':'||o.k, '${a.pid}'::uuid, NULL, o.prov, o.model, o.op, NULL) b)\n SELECT bool_and(ok) AS all_ok, COALESCE(json_agg(reservation_id) FILTER (WHERE ok),'[]') AS ids,\n        string_agg(DISTINCT reason, '; ') FILTER (WHERE NOT ok) AS reasons, max(project_used) AS project_used FROM r`}}];"
+     "jsCode": "const a=$('Args').first().json; const p=$('Load project').first().json; const s=JSON.parse(p.script_text||'{}');\nconst https=x=>typeof x.image_url==='string'&&x.image_url.startsWith('https://');\nconst still=(s.scenes||[]).length>0 && (s.scenes||[]).slice(0,12).every(x=>x.still&&https(x));\nconst own=still || ((s.scenes||[]).slice(0,4).length>0 && (s.scenes||[]).slice(0,4).every(https));\nconst img=own?[]:[1,2,3,4].map(i=>`('img${i}','fal','fal-ai/flux/schnell','image')`);\nconst vid=still?[]:[1,2,3,4].map(i=>`('vid${i}','fal','minimax/h3-max-turbo/image-to-video','video_5s')`);\nconst tts=s.voice?[`('tts','fal','fal-ai/elevenlabs/tts/turbo-v2.5','tts')`]:[];\nconst ops=[...img, ...vid, ...tts].join(',');\nif(!ops) return [{json:{own, still, sql:`SELECT true AS all_ok, '[]'::json AS ids, NULL::text AS reasons, 0 AS project_used`}}];\nreturn [{json:{own, still, sql:`WITH r AS (SELECT o.k, b.* FROM (VALUES ${ops}) o(k,prov,model,op)\n CROSS JOIN LATERAL budget_reserve('${a.pid}:'||${a.att}||':'||o.k, '${a.pid}'::uuid, NULL, o.prov, o.model, o.op, NULL) b)\n SELECT bool_and(ok) AS all_ok, COALESCE(json_agg(reservation_id) FILTER (WHERE ok),'[]') AS ids,\n        string_agg(DISTINCT reason, '; ') FILTER (WHERE NOT ok) AS reasons, max(project_used) AS project_used FROM r`}}];"
     },
     "name": "Reserve SQL",
     "type": "n8n-nodes-base.code",
@@ -170,7 +170,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const p=$('Load project').first().json; const s=JSON.parse(p.script_text);\nreturn s.scenes.slice(0,4).map((x,i)=>({json:{i, image_prompt:x.image_prompt||'', motion_prompt:x.motion_prompt, image_url:x.image_url||null}}));"
+     "jsCode": "const p=$('Load project').first().json; const s=JSON.parse(p.script_text);\nconst still=!!$('Reserve SQL').first().json.still;\nreturn s.scenes.slice(0,still?12:4).map((x,i)=>({json:{i, image_prompt:x.image_prompt||'', motion_prompt:x.motion_prompt||'', image_url:x.image_url||null,\n still, dur:still?Math.min(10,Math.max(2,Number(x.dur)||5)):5}}));"
     },
     "name": "Scenes",
     "type": "n8n-nodes-base.code",
@@ -258,7 +258,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const vids=$input.all().map(it=>it.json.video?.url||it.json.video_url||(it.json.videos&&it.json.videos[0]?.url));\nif(vids.some(v=>!v)) throw new Error('Нет url видео: '+JSON.stringify($input.first().json).slice(0,400));\nconst p=$('Load project').first().json; const s=JSON.parse(p.script_text);\nreturn [{json:{videos:vids, narration:s.narration, voice:s.voice||null}}];"
+     "jsCode": "const items=$input.all(); const stills=items.map(it=>!!it.json.still);\nconst vids=items.map(it=>it.json.still?it.json.image_url:(it.json.video?.url||it.json.video_url||(it.json.videos&&it.json.videos[0]?.url)));\nif(vids.some(v=>!v)) throw new Error('Нет url видео: '+JSON.stringify($input.first().json).slice(0,400));\nconst p=$('Load project').first().json; const s=JSON.parse(p.script_text);\nreturn [{json:{videos:vids, stills, durs:items.map(it=>it.json.still?it.json.dur:5), narration:s.narration, voice:s.voice||null}}];"
     },
     "name": "Collect",
     "type": "n8n-nodes-base.code",
@@ -299,7 +299,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const c=$('Collect').first().json; const p=$('Load project').first().json; const s=JSON.parse(p.script_text||'{}');\nconst a=$('Args').first().json; const voice=!!s.voice;\nconst audio=voice?($input.first().json.audio?.url||$input.first().json.audio_url):null;\nif(voice&&!audio) throw new Error('Нет url аудио');\nconst h=s.fmt==='h'; const W=h?1920:1080, H=h?1080:1920; const ok=u=>typeof u==='string'&&u.startsWith('https://');\nlet br=s.brand||null; if(!br&&p.source!=='platform'){try{br=JSON.parse(p.brand_default||'null');}catch(e){br=null;}}\nconst logo=br&&ok(br.logo)?br.logo:null; const end=br&&!br.small?(h?br.end_h:br.end_v):null;\nconst n=c.videos.length; const inputs=c.videos.map(u=>({file_url:u})); let k=n; let f='';\n// Длина ролика задаётся точно (кадр по 5 с, заставка 2,5 с): -shortest в ffmpeg с filter_complex ненадёжен.\nconst SEG=5, ENDS=2.5;\nfor(let i=0;i<n;i++) f+=`[${i}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,tpad=stop_mode=clone:stop_duration=${SEG},trim=duration=${SEG},setpts=PTS-STARTPTS,format=yuv420p[v${i}];`;\nf+=c.videos.map((_,i)=>`[v${i}]`).join('')+`concat=n=${n}:v=1:a=0[vm];`;\nlet last='vm';\nif(logo){inputs.push({file_url:logo, options:[{option:'-loop',argument:'1'}]}); const li=k++; const lw=Math.round(W*(br.small?0.2:0.3)); const m=Math.round(H*(h?0.05:0.06));\n f+=`[${li}:v]scale=${lw}:-1,format=rgba,colorchannelmixer=aa=${br.small?0.7:0.9}[lg];[vm][lg]overlay=x=W-w-${Math.round(W*0.05)}:y=${m}:shortest=1,format=yuv420p[vl];`; last='vl';}\nif(ok(end)){inputs.push({file_url:end, options:[{option:'-loop',argument:'1'},{option:'-t',argument:String(ENDS)}]}); const ei=k++;\n f+=`[${ei}:v]scale=${W}:${H},setsar=1,fps=30,trim=duration=${ENDS},setpts=PTS-STARTPTS,format=yuv420p[ve];[${last}][ve]concat=n=2:v=1:a=0[v];`;} else f+=`[${last}]null[v];`;\nconst total=n*SEG+(ok(end)?ENDS:0);\nif(voice){inputs.push({file_url:audio}); f+=`[${k}:a]apad,atrim=0:${total}[a]`; k++;} else f+=`anullsrc=r=44100:cl=stereo,atrim=0:${total}[a]`;\nlet srt=null;\nif(!voice&&s.narration){const words=String(s.narration).replace(/\\s+/g,' ').trim().split(' '); const parts=[]; let cur=[];\n for(const w of words){cur.push(w); if(cur.length>=6||/[.!?…]$/.test(w)){parts.push(cur.join(' ')); cur=[];}} if(cur.length) parts.push(cur.join(' '));\n const step=(n*SEG)/Math.max(parts.length,1);\n const t=x=>{const ms=Math.round(x*1000); const hh=String(Math.floor(ms/3600000)).padStart(2,'0'); const mm=String(Math.floor(ms/60000)%60).padStart(2,'0'); const ss=String(Math.floor(ms/1000)%60).padStart(2,'0'); return `${hh}:${mm}:${ss},${String(ms%1000).padStart(3,'0')}`;};\n srt=parts.map((x,i)=>`${i+1}\\n${t(i*step)} --> ${t((i+1)*step-0.05)}\\n${x}\\n`).join('\\n');}\nreturn [{json:{audio, srt, font_size:h?48:64, body:{inputs, filters:[{filter:f}],\n outputs:[{options:[{option:'-map',argument:'[v]'},{option:'-map',argument:'[a]'},{option:'-c:v',argument:'libx264'},{option:'-preset',argument:'veryfast'},{option:'-crf',argument:'23'},{option:'-pix_fmt',argument:'yuv420p'},{option:'-c:a',argument:'aac'},{option:'-movflags',argument:'+faststart'}]}],\n id:a.pid+'-'+a.att}}}];"
+     "jsCode": "const c=$('Collect').first().json; const p=$('Load project').first().json; const s=JSON.parse(p.script_text||'{}');\nconst a=$('Args').first().json; const voice=!!s.voice;\nconst audio=voice?($input.first().json.audio?.url||$input.first().json.audio_url):null;\nif(voice&&!audio) throw new Error('Нет url аудио');\nconst h=s.fmt==='h'; const W=h?1920:1080, H=h?1080:1920; const ok=u=>typeof u==='string'&&u.startsWith('https://');\nlet br=s.brand||null; if(!br&&p.source!=='platform'){try{br=JSON.parse(p.brand_default||'null');}catch(e){br=null;}}\nconst logo=br&&ok(br.logo)?br.logo:null; const end=br&&!br.small?(h?br.end_h:br.end_v):null;\nconst n=c.videos.length; const inputs=c.videos.map(u=>({file_url:u})); let k=n; let f='';\n// Длина ролика задаётся точно (кадр по 5 с, заставка 2,5 с): -shortest в ffmpeg с filter_complex ненадёжен.\n// Стоп-кадр (экран платформы) — плавное приближение zoompan с запасом разрешения, без обрезки краёв.\nconst ENDS=2.5; const stills=c.stills||[]; const durs=c.videos.map((_,i)=>Number((c.durs||[])[i])||5);\nfor(let i=0;i<n;i++){ const d=durs[i];\n if(stills[i]) f+=`[${i}:v]scale=${2*W}:${2*H}:force_original_aspect_ratio=decrease,pad=${2*W}:${2*H}:(ow-iw)/2:(oh-ih)/2:color=0xEFECE4,setsar=1,zoompan=z='min(zoom+0.0004,1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${Math.round(d*30)}:s=${W}x${H}:fps=30,trim=duration=${d},setpts=PTS-STARTPTS,format=yuv420p[v${i}];`;\n else f+=`[${i}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,tpad=stop_mode=clone:stop_duration=${d},trim=duration=${d},setpts=PTS-STARTPTS,format=yuv420p[v${i}];`;}\nconst body_len=durs.reduce((a,b)=>a+b,0);\nf+=c.videos.map((_,i)=>`[v${i}]`).join('')+`concat=n=${n}:v=1:a=0[vm];`;\nlet last='vm';\nif(logo){inputs.push({file_url:logo, options:[{option:'-loop',argument:'1'}]}); const li=k++; const lw=Math.round(W*(br.small?0.2:0.3)); const m=Math.round(H*(h?0.05:0.06));\n f+=`[${li}:v]scale=${lw}:-1,format=rgba,colorchannelmixer=aa=${br.small?0.7:0.9}[lg];[vm][lg]overlay=x=W-w-${Math.round(W*0.05)}:y=${m}:shortest=1,format=yuv420p[vl];`; last='vl';}\nif(ok(end)){inputs.push({file_url:end, options:[{option:'-loop',argument:'1'},{option:'-t',argument:String(ENDS)}]}); const ei=k++;\n f+=`[${ei}:v]scale=${W}:${H},setsar=1,fps=30,trim=duration=${ENDS},setpts=PTS-STARTPTS,format=yuv420p[ve];[${last}][ve]concat=n=2:v=1:a=0[v];`;} else f+=`[${last}]null[v];`;\nconst total=body_len+(ok(end)?ENDS:0);\nif(voice){inputs.push({file_url:audio}); f+=`[${k}:a]apad,atrim=0:${total}[a]`; k++;} else f+=`anullsrc=r=44100:cl=stereo,atrim=0:${total}[a]`;\nlet srt=null;\nif(!voice&&s.narration){const words=String(s.narration).replace(/\\s+/g,' ').trim().split(' '); const parts=[]; let cur=[];\n for(const w of words){cur.push(w); if(cur.length>=6||/[.!?…]$/.test(w)){parts.push(cur.join(' ')); cur=[];}} if(cur.length) parts.push(cur.join(' '));\n const step=body_len/Math.max(parts.length,1);\n const t=x=>{const ms=Math.round(x*1000); const hh=String(Math.floor(ms/3600000)).padStart(2,'0'); const mm=String(Math.floor(ms/60000)%60).padStart(2,'0'); const ss=String(Math.floor(ms/1000)%60).padStart(2,'0'); return `${hh}:${mm}:${ss},${String(ms%1000).padStart(3,'0')}`;};\n srt=parts.map((x,i)=>`${i+1}\\n${t(i*step)} --> ${t((i+1)*step-0.05)}\\n${x}\\n`).join('\\n');}\nreturn [{json:{audio, srt, font_size:h?48:64, body:{inputs, filters:[{filter:f}],\n outputs:[{options:[{option:'-map',argument:'[v]'},{option:'-map',argument:'[a]'},{option:'-c:v',argument:'libx264'},{option:'-preset',argument:'veryfast'},{option:'-crf',argument:'23'},{option:'-pix_fmt',argument:'yuv420p'},{option:'-c:a',argument:'aac'},{option:'-movflags',argument:'+faststart'}]}],\n id:a.pid+'-'+a.att}}}];"
     },
     "name": "Compose body",
     "type": "n8n-nodes-base.code",
@@ -524,6 +524,38 @@
       "conditions": [
        {
         "id": "c1",
+        "leftValue": "={{ !!$('Reserve SQL').first().json.still }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ],
+      "combinator": "and"
+     },
+     "options": {}
+    },
+    "name": "Стоп-кадры?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2,
+    "position": [
+     2300,
+     350
+    ]
+   },
+   {
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose"
+      },
+      "conditions": [
+       {
+        "id": "c1",
         "leftValue": "={{ !!$json.voice }}",
         "rightValue": true,
         "operator": {
@@ -646,7 +678,7 @@
     "main": [
      [
       {
-       "node": "Свои кадры?",
+       "node": "Стоп-кадры?",
        "type": "main",
        "index": 0
       }
@@ -779,6 +811,24 @@
      [
       {
        "node": "Send for review",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Стоп-кадры?": {
+    "main": [
+     [
+      {
+       "node": "Collect",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Свои кадры?",
        "type": "main",
        "index": 0
       }
@@ -944,7 +994,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\nconst lang=p.lang||'ru'; const hz=b.orientation==='horizontal'; const ori=hz?'horizontal 16:9':'vertical 9:16'; const vw=hz?'горизонтальных (YouTube, сайт)':'вертикальных (TikTok, Reels, Shorts)';\nconst say=b.voice===false?'закадровый текст 35-50 слов короткими фразами до 6 слов: голоса не будет, текст пойдёт субтитрами поверх кадров':'закадровый текст 40-55 слов (~20 секунд)';\nconst fmt=' Верни ТОЛЬКО JSON {\"title\": до 60 символов, \"caption\": подпись 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": '+say+' на языке '+lang+', без эмодзи, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, '+ori+', photorealistic, no text, no people faces, \"motion_prompt\": английский короткий промпт плавного движения камеры}}. Все тексты (title, caption, hashtags, narration) на языке '+lang+'.';\nlet sys, user;\nif(b.kind==='design'){\n sys='Ты сценарист короткого '+(hz?'горизонтального':'вертикального')+' ролика-презентации дизайн-проекта квартиры для заказчика. Спокойный тёплый тон, показываем будущий интерьер: стиль, комнаты, материалы и цвета отделки. Без цен, без имён и адресов. '+'Правила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре.'+fmt;\n user='Проект: '+JSON.stringify({style:b.style, rooms:b.rooms})+(b.images&&b.images.length?'. Будет '+b.images.length+' готовых картинок комнат, сцены строго в этом порядке: '+JSON.stringify(b.images.map(i=>i.room_type))+'. Для каждой сцены motion_prompt — плавный проход камеры по этой комнате; image_prompt всё равно напиши.':'');\n} else {\n const who={clients:'заказчикам: дизайн, смета, материалы, отчёты, акты и приёмщик; платят строителю напрямую после акта', builders:'строителям: бесплатные смета, отчёты и акты на объектах заказчика', partners:'партнёрам: риэлторам, приёмщикам, магазинам', app:'про приложение и личный кабинет moonra'}[b.audience]||'заказчикам';\n const cta={clients:'moonra.pro', builders:'moonra.pro/builders', partners:'moonra.pro/partners', app:'moonra.pro'}[b.audience]||'moonra.pro';\n sys='Ты сценарист рекламных '+vw+' роликов для бренда moonra.\\n\\nО moonra:\\n'+(p.brand||'')+'\\n\\nПравила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре. Первая фраза — зацепка, последняя — призыв перейти на '+cta+'.'+fmt;\n user='Ролик '+who+'.'+(b.market?' Рынок: '+b.market+'.':'')+(b.idea?' Идея: '+b.idea:'');\n}\nreturn [{json:{llm_body:{model:'google/gemini-3.8-flash',response_format:{type:'json_object'},messages:[{role:'system',content:sys},{role:'user',content:user}]}}}];"
+     "jsCode": "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\nconst lang=p.lang||'ru'; const hz=b.orientation==='horizontal'; const ori=hz?'horizontal 16:9':'vertical 9:16'; const vw=hz?'горизонтальных (YouTube, сайт)':'вертикальных (TikTok, Reels, Shorts)';\nconst say=b.voice===false?'закадровый текст 35-50 слов короткими фразами до 6 слов: голоса не будет, текст пойдёт субтитрами поверх кадров':'закадровый текст 40-55 слов (~20 секунд)';\nconst fmt=' Верни ТОЛЬКО JSON {\"title\": до 60 символов, \"caption\": подпись 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": '+say+' на языке '+lang+', без эмодзи, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, '+ori+', photorealistic, no text, no people faces, \"motion_prompt\": английский короткий промпт плавного движения камеры}}. Все тексты (title, caption, hashtags, narration) на языке '+lang+'.';\nconst own=Array.isArray(b.frames)&&b.frames.length>0&&typeof b.narration==='string'&&b.narration.length>0;\nlet sys, user;\nif(own){\n sys='Ты редактор соцсетей бренда moonra. '+'Правила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре. Верни ТОЛЬКО JSON {\"title\": до 60 символов, \"caption\": подпись 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел} на языке '+lang+'.';\n user='Закадровый текст ролика: '+b.narration;\n} else if(b.kind==='design'){\n sys='Ты сценарист короткого '+(hz?'горизонтального':'вертикального')+' ролика-презентации дизайн-проекта квартиры для заказчика. Спокойный тёплый тон, показываем будущий интерьер: стиль, комнаты, материалы и цвета отделки. Без цен, без имён и адресов. '+'Правила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре.'+fmt;\n user='Проект: '+JSON.stringify({style:b.style, rooms:b.rooms})+(b.images&&b.images.length?'. Будет '+b.images.length+' готовых картинок комнат, сцены строго в этом порядке: '+JSON.stringify(b.images.map(i=>i.room_type))+'. Для каждой сцены motion_prompt — плавный проход камеры по этой комнате; image_prompt всё равно напиши.':'');\n} else {\n const who={clients:'заказчикам: дизайн, смета, материалы, отчёты, акты и приёмщик; платят строителю напрямую после акта', builders:'строителям: бесплатные смета, отчёты и акты на объектах заказчика', partners:'партнёрам: риэлторам, приёмщикам, магазинам', app:'про приложение и личный кабинет moonra'}[b.audience]||'заказчикам';\n const cta={clients:'moonra.pro', builders:'moonra.pro/builders', partners:'moonra.pro/partners', app:'moonra.pro'}[b.audience]||'moonra.pro';\n sys='Ты сценарист рекламных '+vw+' роликов для бренда moonra.\\n\\nО moonra:\\n'+(p.brand||'')+'\\n\\nПравила рекламы (закон о рекламе): не писать «лучшая цена», «самый», «№1», «лучший», «скидка», «акция», «гарантируем», не обещать сроки и экономию в процентах, не выдумывать отзывы, кейсы, число объектов и любые цифры, которых нет в задании. Кадры: фотореалистичные интерьеры, ремонт, инструменты, материалы; без лиц людей, без текста, букв и логотипов в кадре. Первая фраза — зацепка, последняя — призыв перейти на '+cta+'.'+fmt;\n user='Ролик '+who+'.'+(b.market?' Рынок: '+b.market+'.':'')+(b.idea?' Идея: '+b.idea:'');\n}\nreturn [{json:{llm_body:{model:'google/gemini-3.8-flash',response_format:{type:'json_object'},messages:[{role:'system',content:sys},{role:'user',content:user}]}}}];"
     },
     "name": "Prompt",
     "type": "n8n-nodes-base.code",
@@ -984,7 +1034,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\nconst raw=$input.first().json.choices[0].message.content; const x=JSON.parse(raw.replace(/^```json\\s*|```$/g,''));\nif(!x||!x.narration||!Array.isArray(x.scenes)||x.scenes.length<4) throw new Error('LLM не вернул сценарий для заказа платформы');\nconst imgs=(b.images||[]).map(u=>typeof u==='string'?u:(u&&u.url)).filter(u=>typeof u==='string'&&u.startsWith('https://')).slice(0,4);\nconst scenes=x.scenes.slice(0,4).map((s,i)=>imgs.length?{...s, image_url:imgs[i%imgs.length]}:s);\nconst script={narration:x.narration, scenes, voice:b.voice===false?null:'Rachel', lang:p.lang||'ru', fmt:b.orientation==='horizontal'?'h':'v', brand:(b.brand&&typeof b.brand==='object')?b.brand:null};\nreturn [{json:{params:[String(p.id), String(x.title||'Ролик moonra').slice(0,250), String(x.caption||''), String(x.hashtags||''), JSON.stringify(script), String(p.reservation_id)]}}];"
+     "jsCode": "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\nconst raw=$input.first().json.choices[0].message.content; const x=JSON.parse(raw.replace(/^```json\\s*|```$/g,''));\nconst own=Array.isArray(b.frames)&&b.frames.length>0&&typeof b.narration==='string'&&b.narration.length>0;\nif(!own&&(!x||!x.narration||!Array.isArray(x.scenes)||x.scenes.length<4)) throw new Error('LLM не вернул сценарий для заказа платформы');\nconst imgs=(b.images||[]).map(u=>typeof u==='string'?u:(u&&u.url)).filter(u=>typeof u==='string'&&u.startsWith('https://')).slice(0,4);\nconst scenes=own?b.frames.slice(0,12).map(f=>({image_url:f.url, still:true, dur:f.dur, image_prompt:'', motion_prompt:''}))\n : x.scenes.slice(0,4).map((s,i)=>imgs.length?{...s, image_url:imgs[i%imgs.length]}:s);\nconst script={narration:own?b.narration:x.narration, scenes, voice:b.voice===false?null:'Rachel', lang:p.lang||'ru', fmt:b.orientation==='horizontal'?'h':'v', brand:(b.brand&&typeof b.brand==='object')?b.brand:null};\nconst pick=(a,c)=>String((own&&a)||c||'');\nreturn [{json:{params:[String(p.id), pick(b.title,x&&x.title||'Ролик moonra').slice(0,250), pick(b.caption,x&&x.caption), pick(b.hashtags,x&&x.hashtags), JSON.stringify(script), String(p.reservation_id)]}}];"
     },
     "name": "Script",
     "type": "n8n-nodes-base.code",
@@ -1202,7 +1252,7 @@
    {
     "parameters": {
      "mode": "runOnceForAllItems",
-     "jsCode": "const h=$input.first().json.headers||{}; const m=String(h.authorization||h.Authorization||'').match(/^Bearer\\s+(\\S+)$/i); const token=m?m[1]:'';\nconst b=$input.first().json.body||{}; const kind=b.kind==='ad'?'ad':(b.kind==='design'||Array.isArray(b.rooms)?'design':'');\nconst t=(v,n)=>v==null?null:String(v).slice(0,n);\nconst langs=['ru','en','kk','uz','vi','id','ms','th','ar']; const lang=langs.includes(b.lang)?b.lang:'ru';\nlet brief=null, title='';\nif(kind==='design'){\n const rooms=(Array.isArray(b.rooms)?b.rooms:[]).slice(0,10).map(r=>({room_type:t(r.room_type||r.type,30), area_m2:Number(r.area_m2)||null, finishes:(r.finishes&&typeof r.finishes==='object'&&JSON.stringify(r.finishes).length<4000)?r.finishes:{}}));\n const images=(Array.isArray(b.images)?b.images:[]).map(u=>typeof u==='string'?{url:u}:(u||{})).filter(u=>typeof u.url==='string'&&u.url.startsWith('https://')&&u.url.length<1000).slice(0,4).map(u=>({url:u.url, room_type:t(u.room_type,30)}));\n brief={kind, style:t(b.style,30), rooms, images, version:Number(b.version)||null, platform_project:t(b.project_id,40)}; title='Дизайн-проект: '+(t(b.style,30)||'интерьер');\n} else if(kind==='ad'){\n const aud=['clients','builders','partners','app'].includes(b.audience)?b.audience:'clients';\n brief={kind, audience:aud, market:t(b.market,40), idea:t(b.idea,1000)}; title='Реклама moonra: '+aud;\n}\nreturn [{json:{valid:!!brief, token, params:[token, title, JSON.stringify(brief||{}), lang, kind==='ad'?'ad':'overview']}}];"
+     "jsCode": "const h=$input.first().json.headers||{}; const m=String(h.authorization||h.Authorization||'').match(/^Bearer\\s+(\\S+)$/i); const token=m?m[1]:'';\nconst b=$input.first().json.body||{}; const kind=b.kind==='ad'?'ad':(b.kind==='design'||Array.isArray(b.rooms)?'design':'');\nconst t=(v,n)=>v==null?null:String(v).slice(0,n);\nconst langs=['ru','en','kk','uz','vi','id','ms','th','ar']; const lang=langs.includes(b.lang)?b.lang:'ru';\nlet brief=null, title='';\nif(kind==='design'){\n const rooms=(Array.isArray(b.rooms)?b.rooms:[]).slice(0,10).map(r=>({room_type:t(r.room_type||r.type,30), area_m2:Number(r.area_m2)||null, finishes:(r.finishes&&typeof r.finishes==='object'&&JSON.stringify(r.finishes).length<4000)?r.finishes:{}}));\n const images=(Array.isArray(b.images)?b.images:[]).map(u=>typeof u==='string'?{url:u}:(u||{})).filter(u=>typeof u.url==='string'&&u.url.startsWith('https://')&&u.url.length<1000).slice(0,4).map(u=>({url:u.url, room_type:t(u.room_type,30)}));\n brief={kind, style:t(b.style,30), rooms, images, version:Number(b.version)||null, platform_project:t(b.project_id,40)}; title='Дизайн-проект: '+(t(b.style,30)||'интерьер');\n} else if(kind==='ad'){\n const aud=['clients','builders','partners','app'].includes(b.audience)?b.audience:'clients';\n const fr=(Array.isArray(b.frames)?b.frames:[]).filter(f=>f&&typeof f.url==='string'&&f.url.startsWith('https://')&&f.url.length<1000).slice(0,12).map(f=>({url:f.url, dur:Math.min(10,Math.max(2,Number(f.dur)||5))}));\n const own=fr.length>0&&typeof b.narration==='string'&&b.narration.trim().length>0;\n brief={kind, audience:aud, market:t(b.market,40), idea:t(b.idea,1000), ...(own?{frames:fr, narration:t(b.narration,1500), title:t(b.title,100), caption:t(b.caption,500), hashtags:t(b.hashtags,200)}:{})};\n title=own&&b.title?t(b.title,100):'Реклама moonra: '+aud;\n}\nif(brief){ brief.voice=b.voice!==false; brief.orientation=b.orientation==='horizontal'?'horizontal':'vertical';\n const u=v=>typeof v==='string'&&v.startsWith('https://')&&v.length<500?v:null; const br=b.brand;\n brief.brand=(br&&typeof br==='object'&&u(br.logo))?{key:t(br.key,30), logo:u(br.logo), end_v:u(br.end_v), end_h:u(br.end_h), small:!!br.small}:null; }\nreturn [{json:{valid:!!brief, token, params:[token, title, JSON.stringify(brief||{}), lang, kind==='ad'?'ad':'overview']}}];"
     },
     "name": "Заказ: проверка",
     "type": "n8n-nodes-base.code",

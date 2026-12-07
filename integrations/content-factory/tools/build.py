@@ -235,20 +235,24 @@ let br=s.brand||null; if(!br&&p.source!=='platform'){try{br=JSON.parse(p.brand_d
 const logo=br&&ok(br.logo)?br.logo:null; const end=br&&!br.small?(h?br.end_h:br.end_v):null;
 const n=c.videos.length; const inputs=c.videos.map(u=>({file_url:u})); let k=n; let f='';
 // Длина ролика задаётся точно (кадр по 5 с, заставка 2,5 с): -shortest в ffmpeg с filter_complex ненадёжен.
-const SEG=5, ENDS=2.5;
-for(let i=0;i<n;i++) f+=`[${i}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,tpad=stop_mode=clone:stop_duration=${SEG},trim=duration=${SEG},setpts=PTS-STARTPTS,format=yuv420p[v${i}];`;
+// Стоп-кадр (экран платформы) — плавное приближение zoompan с запасом разрешения, без обрезки краёв.
+const ENDS=2.5; const stills=c.stills||[]; const durs=c.videos.map((_,i)=>Number((c.durs||[])[i])||5);
+for(let i=0;i<n;i++){ const d=durs[i];
+ if(stills[i]) f+=`[${i}:v]scale=${2*W}:${2*H}:force_original_aspect_ratio=decrease,pad=${2*W}:${2*H}:(ow-iw)/2:(oh-ih)/2:color=0xEFECE4,setsar=1,zoompan=z='min(zoom+0.0004,1.05)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${Math.round(d*30)}:s=${W}x${H}:fps=30,trim=duration=${d},setpts=PTS-STARTPTS,format=yuv420p[v${i}];`;
+ else f+=`[${i}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,tpad=stop_mode=clone:stop_duration=${d},trim=duration=${d},setpts=PTS-STARTPTS,format=yuv420p[v${i}];`;}
+const body_len=durs.reduce((a,b)=>a+b,0);
 f+=c.videos.map((_,i)=>`[v${i}]`).join('')+`concat=n=${n}:v=1:a=0[vm];`;
 let last='vm';
 if(logo){inputs.push({file_url:logo, options:[{option:'-loop',argument:'1'}]}); const li=k++; const lw=Math.round(W*(br.small?0.2:0.3)); const m=Math.round(H*(h?0.05:0.06));
  f+=`[${li}:v]scale=${lw}:-1,format=rgba,colorchannelmixer=aa=${br.small?0.7:0.9}[lg];[vm][lg]overlay=x=W-w-${Math.round(W*0.05)}:y=${m}:shortest=1,format=yuv420p[vl];`; last='vl';}
 if(ok(end)){inputs.push({file_url:end, options:[{option:'-loop',argument:'1'},{option:'-t',argument:String(ENDS)}]}); const ei=k++;
  f+=`[${ei}:v]scale=${W}:${H},setsar=1,fps=30,trim=duration=${ENDS},setpts=PTS-STARTPTS,format=yuv420p[ve];[${last}][ve]concat=n=2:v=1:a=0[v];`;} else f+=`[${last}]null[v];`;
-const total=n*SEG+(ok(end)?ENDS:0);
+const total=body_len+(ok(end)?ENDS:0);
 if(voice){inputs.push({file_url:audio}); f+=`[${k}:a]apad,atrim=0:${total}[a]`; k++;} else f+=`anullsrc=r=44100:cl=stereo,atrim=0:${total}[a]`;
 let srt=null;
 if(!voice&&s.narration){const words=String(s.narration).replace(/\s+/g,' ').trim().split(' '); const parts=[]; let cur=[];
  for(const w of words){cur.push(w); if(cur.length>=6||/[.!?…]$/.test(w)){parts.push(cur.join(' ')); cur=[];}} if(cur.length) parts.push(cur.join(' '));
- const step=(n*SEG)/Math.max(parts.length,1);
+ const step=body_len/Math.max(parts.length,1);
  const t=x=>{const ms=Math.round(x*1000); const hh=String(Math.floor(ms/3600000)).padStart(2,'0'); const mm=String(Math.floor(ms/60000)%60).padStart(2,'0'); const ss=String(Math.floor(ms/1000)%60).padStart(2,'0'); return `${hh}:${mm}:${ss},${String(ms%1000).padStart(3,'0')}`;};
  srt=parts.map((x,i)=>`${i+1}\n${t(i*step)} --> ${t((i+1)*step-0.05)}\n${x}\n`).join('\n');}
 return [{json:{audio, srt, font_size:h?48:64, body:{inputs, filters:[{filter:f}],
@@ -269,22 +273,34 @@ def p2(base: dict) -> dict:
     # Свои кадры (картинки комнат с платформы) — без оплаты генерации картинок.
     node(wf, "Reserve SQL")["parameters"]["jsCode"] = (
         "const a=$('Args').first().json; const p=$('Load project').first().json; const s=JSON.parse(p.script_text||'{}');\n"
-        "const own=(s.scenes||[]).slice(0,4).length>0 && (s.scenes||[]).slice(0,4).every(x=>typeof x.image_url==='string'&&x.image_url.startsWith('https://'));\n"
+        "const https=x=>typeof x.image_url==='string'&&x.image_url.startsWith('https://');\n"
+        # Стоп-кадры (экраны платформы, до 12 штук): без генерации картинок и видео, только приближение в ffmpeg.
+        "const still=(s.scenes||[]).length>0 && (s.scenes||[]).slice(0,12).every(x=>x.still&&https(x));\n"
+        "const own=still || ((s.scenes||[]).slice(0,4).length>0 && (s.scenes||[]).slice(0,4).every(https));\n"
         "const img=own?[]:[1,2,3,4].map(i=>`('img${i}','fal','fal-ai/flux/schnell','image')`);\n"
+        "const vid=still?[]:[1,2,3,4].map(i=>`('vid${i}','fal','minimax/h3-max-turbo/image-to-video','video_5s')`);\n"
         "const tts=s.voice?[`('tts','fal','fal-ai/elevenlabs/tts/turbo-v2.5','tts')`]:[];\n"
-        "const ops=[...img, ...[1,2,3,4].map(i=>`('vid${i}','fal','minimax/h3-max-turbo/image-to-video','video_5s')`), ...tts].join(',');\n"
-        "return [{json:{own, sql:`WITH r AS (SELECT o.k, b.* FROM (VALUES ${ops}) o(k,prov,model,op)\n"
+        "const ops=[...img, ...vid, ...tts].join(',');\n"
+        "if(!ops) return [{json:{own, still, sql:`SELECT true AS all_ok, '[]'::json AS ids, NULL::text AS reasons, 0 AS project_used`}}];\n"
+        "return [{json:{own, still, sql:`WITH r AS (SELECT o.k, b.* FROM (VALUES ${ops}) o(k,prov,model,op)\n"
         " CROSS JOIN LATERAL budget_reserve('${a.pid}:'||${a.att}||':'||o.k, '${a.pid}'::uuid, NULL, o.prov, o.model, o.op, NULL) b)\n"
         " SELECT bool_and(ok) AS all_ok, COALESCE(json_agg(reservation_id) FILTER (WHERE ok),'[]') AS ids,\n"
         "        string_agg(DISTINCT reason, '; ') FILTER (WHERE NOT ok) AS reasons, max(project_used) AS project_used FROM r`}}];"
     )
     node(wf, "Scenes")["parameters"]["jsCode"] = (
         "const p=$('Load project').first().json; const s=JSON.parse(p.script_text);\n"
-        "return s.scenes.slice(0,4).map((x,i)=>({json:{i, image_prompt:x.image_prompt||'', motion_prompt:x.motion_prompt, image_url:x.image_url||null}}));"
+        "const still=!!$('Reserve SQL').first().json.still;\n"
+        "return s.scenes.slice(0,still?12:4).map((x,i)=>({json:{i, image_prompt:x.image_prompt||'', motion_prompt:x.motion_prompt||'', image_url:x.image_url||null,\n"
+        " still, dur:still?Math.min(10,Math.max(2,Number(x.dur)||5)):5}}));"
     )
     own_if = if_true("Свои кадры?", "={{ $('Reserve SQL').first().json.own }}", [2420, 200])
     wf["nodes"].append(own_if)
-    wf["connections"]["Scenes"] = {"main": [[{"node": "Свои кадры?", "type": "main", "index": 0}]]}
+    # Стоп-кадры сразу идут на сборку: ни картинок, ни видео заказывать не нужно.
+    wf["nodes"].append(if_true("Стоп-кадры?", "={{ !!$('Reserve SQL').first().json.still }}", [2300, 350]))
+    wf["connections"]["Scenes"] = {"main": [[{"node": "Стоп-кадры?", "type": "main", "index": 0}]]}
+    wf["connections"]["Стоп-кадры?"] = {
+        "main": [[{"node": "Collect", "type": "main", "index": 0}], [{"node": "Свои кадры?", "type": "main", "index": 0}]]
+    }
     wf["connections"]["Свои кадры?"] = {
         "main": [[{"node": "Video", "type": "main", "index": 0}], [{"node": "Image", "type": "main", "index": 0}]]
     }
@@ -310,10 +326,11 @@ def p2(base: dict) -> dict:
     )
     # Озвучка по выбору: без неё TTS пропускаем.
     node(wf, "Collect")["parameters"]["jsCode"] = (
-        "const vids=$input.all().map(it=>it.json.video?.url||it.json.video_url||(it.json.videos&&it.json.videos[0]?.url));\n"
+        "const items=$input.all(); const stills=items.map(it=>!!it.json.still);\n"
+        "const vids=items.map(it=>it.json.still?it.json.image_url:(it.json.video?.url||it.json.video_url||(it.json.videos&&it.json.videos[0]?.url)));\n"
         "if(vids.some(v=>!v)) throw new Error('Нет url видео: '+JSON.stringify($input.first().json).slice(0,400));\n"
         "const p=$('Load project').first().json; const s=JSON.parse(p.script_text);\n"
-        "return [{json:{videos:vids, narration:s.narration, voice:s.voice||null}}];"
+        "return [{json:{videos:vids, stills, durs:items.map(it=>it.json.still?it.json.dur:5), narration:s.narration, voice:s.voice||null}}];"
     )
     wf["nodes"].append(if_true("Озвучка?", "={{ !!$json.voice }}", [3300, 0]))
     wf["connections"]["Collect"] = {"main": [[{"node": "Озвучка?", "type": "main", "index": 0}]]}
@@ -377,8 +394,15 @@ def p4() -> dict:
             "const lang=p.lang||'ru'; const hz=b.orientation==='horizontal'; const ori=hz?'horizontal 16:9':'vertical 9:16'; const vw=hz?'горизонтальных (YouTube, сайт)':'вертикальных (TikTok, Reels, Shorts)';\n"
             "const say=b.voice===false?'закадровый текст 35-50 слов короткими фразами до 6 слов: голоса не будет, текст пойдёт субтитрами поверх кадров':'закадровый текст 40-55 слов (~20 секунд)';\n"
             "const fmt=' Верни ТОЛЬКО JSON {\"title\": до 60 символов, \"caption\": подпись 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел, \"narration\": '+say+' на языке '+lang+', без эмодзи, \"scenes\": ровно 4 объекта {\"image_prompt\": английский промпт фотореалистичного кадра, '+ori+', photorealistic, no text, no people faces, \"motion_prompt\": английский короткий промпт плавного движения камеры}}. Все тексты (title, caption, hashtags, narration) на языке '+lang+'.';\n"
+            # Готовый ролик из своих кадров: текст фиксирован, ИИ пишет только заголовок, подпись и хештеги.
+            "const own=Array.isArray(b.frames)&&b.frames.length>0&&typeof b.narration==='string'&&b.narration.length>0;\n"
             "let sys, user;\n"
-            "if(b.kind==='design'){\n"
+            "if(own){\n"
+            " sys='Ты редактор соцсетей бренда moonra. '+'"
+            + RULES.replace("'", "\\'")
+            + " Верни ТОЛЬКО JSON {\"title\": до 60 символов, \"caption\": подпись 1-2 предложения, \"hashtags\": 4-6 хештегов через пробел} на языке '+lang+'.';\n"
+            " user='Закадровый текст ролика: '+b.narration;\n"
+            "} else if(b.kind==='design'){\n"
             " sys='Ты сценарист короткого '+(hz?'горизонтального':'вертикального')+' ролика-презентации дизайн-проекта квартиры для заказчика. Спокойный тёплый тон, показываем будущий интерьер: стиль, комнаты, материалы и цвета отделки. Без цен, без имён и адресов. '+'"
             + RULES.replace("'", "\\'")
             + "'+fmt;\n"
@@ -399,11 +423,14 @@ def p4() -> dict:
             "Script",
             "const p=$('Load').first().json; const b=(typeof p.brief==='string'?JSON.parse(p.brief):p.brief)||{};\n"
             "const raw=$input.first().json.choices[0].message.content; const x=JSON.parse(raw.replace(/^```json\\s*|```$/g,''));\n"
-            "if(!x||!x.narration||!Array.isArray(x.scenes)||x.scenes.length<4) throw new Error('LLM не вернул сценарий для заказа платформы');\n"
+            "const own=Array.isArray(b.frames)&&b.frames.length>0&&typeof b.narration==='string'&&b.narration.length>0;\n"
+            "if(!own&&(!x||!x.narration||!Array.isArray(x.scenes)||x.scenes.length<4)) throw new Error('LLM не вернул сценарий для заказа платформы');\n"
             "const imgs=(b.images||[]).map(u=>typeof u==='string'?u:(u&&u.url)).filter(u=>typeof u==='string'&&u.startsWith('https://')).slice(0,4);\n"
-            "const scenes=x.scenes.slice(0,4).map((s,i)=>imgs.length?{...s, image_url:imgs[i%imgs.length]}:s);\n"
-            "const script={narration:x.narration, scenes, voice:b.voice===false?null:'Rachel', lang:p.lang||'ru', fmt:b.orientation==='horizontal'?'h':'v', brand:(b.brand&&typeof b.brand==='object')?b.brand:null};\n"
-            "return [{json:{params:[String(p.id), String(x.title||'Ролик moonra').slice(0,250), String(x.caption||''), String(x.hashtags||''), JSON.stringify(script), String(p.reservation_id)]}}];",
+            "const scenes=own?b.frames.slice(0,12).map(f=>({image_url:f.url, still:true, dur:f.dur, image_prompt:'', motion_prompt:''}))\n"
+            " : x.scenes.slice(0,4).map((s,i)=>imgs.length?{...s, image_url:imgs[i%imgs.length]}:s);\n"
+            "const script={narration:own?b.narration:x.narration, scenes, voice:b.voice===false?null:'Rachel', lang:p.lang||'ru', fmt:b.orientation==='horizontal'?'h':'v', brand:(b.brand&&typeof b.brand==='object')?b.brand:null};\n"
+            "const pick=(a,c)=>String((own&&a)||c||'');\n"
+            "return [{json:{params:[String(p.id), pick(b.title,x&&x.title||'Ролик moonra').slice(0,250), pick(b.caption,x&&x.caption), pick(b.hashtags,x&&x.hashtags), JSON.stringify(script), String(p.reservation_id)]}}];",
             [1100, -100],
         ),
         pg(
@@ -491,8 +518,15 @@ def p5() -> dict:
             " brief={kind, style:t(b.style,30), rooms, images, version:Number(b.version)||null, platform_project:t(b.project_id,40)}; title='Дизайн-проект: '+(t(b.style,30)||'интерьер');\n"
             "} else if(kind==='ad'){\n"
             " const aud=['clients','builders','partners','app'].includes(b.audience)?b.audience:'clients';\n"
-            " brief={kind, audience:aud, market:t(b.market,40), idea:t(b.idea,1000)}; title='Реклама moonra: '+aud;\n"
+            " const fr=(Array.isArray(b.frames)?b.frames:[]).filter(f=>f&&typeof f.url==='string'&&f.url.startsWith('https://')&&f.url.length<1000).slice(0,12).map(f=>({url:f.url, dur:Math.min(10,Math.max(2,Number(f.dur)||5))}));\n"
+            " const own=fr.length>0&&typeof b.narration==='string'&&b.narration.trim().length>0;\n"
+            " brief={kind, audience:aud, market:t(b.market,40), idea:t(b.idea,1000), ...(own?{frames:fr, narration:t(b.narration,1500), title:t(b.title,100), caption:t(b.caption,500), hashtags:t(b.hashtags,200)}:{})};\n"
+            " title=own&&b.title?t(b.title,100):'Реклама moonra: '+aud;\n"
             "}\n"
+            # Озвучка, формат и логотип стиля — для обоих видов заказа (без них ролик выходил по умолчанию).
+            "if(brief){ brief.voice=b.voice!==false; brief.orientation=b.orientation==='horizontal'?'horizontal':'vertical';\n"
+            " const u=v=>typeof v==='string'&&v.startsWith('https://')&&v.length<500?v:null; const br=b.brand;\n"
+            " brief.brand=(br&&typeof br==='object'&&u(br.logo))?{key:t(br.key,30), logo:u(br.logo), end_v:u(br.end_v), end_h:u(br.end_h), small:!!br.small}:null; }\n"
             "return [{json:{valid:!!brief, token, params:[token, title, JSON.stringify(brief||{}), lang, kind==='ad'?'ad':'overview']}}];",
             [220, -200],
         ),

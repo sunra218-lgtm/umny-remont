@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, errorText } from "@/lib/api";
 
 import { ErrorNote, Loading } from "../components";
+import { FactoryJourneys } from "./factory-journeys";
 
 type Promo = {
   id: string;
@@ -297,6 +298,8 @@ export function FactoryTab() {
           Заказать ролик
         </button>
       </form>
+
+      <FactoryJourneys connected={data.connected} onOrdered={(d) => setData(d as FactoryOut)} />
 
       <section className="card">
         <h3 style={{ marginTop: 0 }}>Рекламные ролики</h3>
