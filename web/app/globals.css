@@ -1821,6 +1821,16 @@ label.file-btn:focus-within {
   flex: none;
   accent-color: var(--accent);
 }
+.model-pick .grid2 {
+  align-items: stretch;
+  gap: calc(var(--space) * 1.5);
+}
+.model-pick .card.choice {
+  height: 100%;
+}
+.model-pick .card.choice .row {
+  margin-top: 0;
+}
 .model-pick legend {
   margin: calc(var(--space) * 2) 0 var(--space);
 }

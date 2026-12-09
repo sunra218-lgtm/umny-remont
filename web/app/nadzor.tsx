@@ -126,9 +126,9 @@ export function WorkModelPicker({ value, onChange }: { value: "turnkey" | "nadzo
         <b>{t(lang, "model.title")}</b>
       </legend>
       <div className="grid2">
-        {(["turnkey", "nadzor"] as const).map((m) => (
+        {(["nadzor", "turnkey"] as const).map((m) => (
           <label key={m} className={value === m ? "card choice active" : "card choice"} style={{ cursor: "pointer" }}>
-            <span className="row" style={{ gap: 8, alignItems: "baseline" }}>
+            <span className="row" style={{ gap: 8, alignItems: "center", flexWrap: "nowrap" }}>
               <input type="radio" name="work_model" checked={value === m} onChange={() => onChange(m)} />
               <b>{t(lang, m === "turnkey" ? "model.turnkey" : "model.nadzor")}</b>
             </span>

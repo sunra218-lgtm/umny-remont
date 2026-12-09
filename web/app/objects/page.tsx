@@ -20,7 +20,7 @@ export default function ObjectsPage() {
   const [address, setAddress] = useState("");
   const [area, setArea] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [workModel, setWorkModel] = useState<"turnkey" | "nadzor">("turnkey");
+  const [workModel, setWorkModel] = useState<"turnkey" | "nadzor">("nadzor");
   // Пусто — набор подскажет партнёр, который привёл заказчика, иначе «всё делает сервис».
   const [preset, setPreset] = useState<ModulePreset | null>(null);
   const [error, setError] = useState<string | null>(null);
