@@ -48,9 +48,10 @@ async def process_renders(db: AsyncSession) -> int:
             if now - r.updated_at > RENDER_TIMEOUT:
                 r.status, r.error = "failed", "Нейросеть не успела нарисовать"
             elif r.status == "queued":
-                image = await _start(r, chain, ai)
-                if image is not None:
-                    await _save(r, image)
+                started = await _start(r, chain, ai)
+                if started is not None:
+                    r.by_photo = started.by_photo
+                    await _save(r, started.image)
                     done += 1
             elif r.operation_id:
                 image = await images.poll(r.operation_id)
@@ -65,7 +66,9 @@ async def process_renders(db: AsyncSession) -> int:
     return done
 
 
-async def _start(r: DesignRender, chain: list[str], ai: ai_settings.AiSettings) -> bytes | None:
+async def _start(
+    r: DesignRender, chain: list[str], ai: ai_settings.AiSettings
+) -> images.Started | None:
     """Первый сервис, который принял задание. Туннель лёг или ключ не подошёл — берём следующий."""
     last: Exception | None = None
     for provider in chain:
@@ -76,13 +79,15 @@ async def _start(r: DesignRender, chain: list[str], ai: ai_settings.AiSettings) 
             last = exc
             continue
         if started.image is not None:
-            return started.image
+            return started
         r.operation_id, r.status = started.op, "running"
         return None
     raise last or images.ImageError("Нет сервиса картинок")
 
 
-async def _save(r: DesignRender, image: bytes) -> None:
+async def _save(r: DesignRender, image: bytes | None) -> None:
+    if image is None:
+        raise images.ImageError("Сервис не вернул картинку")
     key = f"renders/{r.project_id}/{uuid7()}.jpg"
     await get_storage().put(key, image, "image/jpeg")
     r.storage_key, r.status = key, "done"

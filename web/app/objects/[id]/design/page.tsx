@@ -485,115 +485,205 @@ function PlanAndRooms({
     void onSave(rooms.map((r) => ({ ...r, area: Number(r.area), height: Number(r.height) })));
   }
 
+  const [dragOver, setDragOver] = useState(false);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [badFile, setBadFile] = useState<string | null>(null);
+  const isPdf = project.plan_type === "application/pdf";
+  const recognized = info.plan_reader && !!project.plan_text;
+
+  function pick(f: File | undefined | null) {
+    if (!f) return;
+    if (!/^(application\/pdf|image\/(jpeg|png))$/.test(f.type)) {
+      setBadFile("Подойдёт PDF, JPEG или PNG. Если план на бумаге — сфотографируйте его.");
+      return;
+    }
+    if (f.size > 10 * 1024 * 1024) {
+      setBadFile("Файл больше 10 МБ. Сожмите его или сфотографируйте план телефоном.");
+      return;
+    }
+    setBadFile(null);
+    setFileName(f.name);
+    void onUpload(f);
+  }
+  const fileInput = (capture: boolean) => (
+    <input
+      type="file"
+      className="sr-only"
+      accept={capture ? "image/*" : "application/pdf,image/jpeg,image/png"}
+      capture={capture ? "environment" : undefined}
+      disabled={busy}
+      onChange={(e) => {
+        pick(e.target.files?.[0]);
+        e.target.value = "";
+      }}
+    />
+  );
+
   return (
     <section className="card">
       <h2>2. План и помещения</h2>
-      {project.can_edit && (
-        <label className="field-title">
-          План БТИ (PDF, JPEG или PNG)
-          <input
-            type="file"
-            accept="application/pdf,image/jpeg,image/png"
-            disabled={busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void onUpload(f);
-              e.target.value = "";
-            }}
-          />
-        </label>
-      )}
+      <p className="field-title">План БТИ</p>
       {project.plan_url ? (
-        <p className="small">
-          <a href={project.plan_url} target="_blank" rel="noreferrer">
-            Загруженный план
+        <div className="plan-file">
+          <a className="plan-thumb" href={project.plan_url} target="_blank" rel="noreferrer" aria-label="Открыть план">
+            {project.plan_type && !isPdf ? <img src={project.plan_url} alt="" /> : <span className="plan-thumb-pdf">PDF</span>}
           </a>
-          {!info.plan_reader && " · помещения проверьте и поправьте вручную"}
-        </p>
+          <div className="plan-file-text">
+            <strong>{fileName ?? "План загружен"}</strong>
+            <span className="muted small">
+              {busy
+                ? "Загружаем…"
+                : recognized
+                  ? "Помещения и площади прочитаны с плана. Проверьте их ниже."
+                  : "Сверьте помещения ниже с планом и поправьте площади, если отличаются."}
+            </span>
+            <span className="plan-file-actions small">
+              <a href={project.plan_url} target="_blank" rel="noreferrer">
+                Открыть
+              </a>
+              {project.can_edit && (
+                <label className="link-like">
+                  Заменить
+                  {fileInput(false)}
+                </label>
+              )}
+            </span>
+          </div>
+        </div>
+      ) : project.can_edit ? (
+        <div
+          className={`plan-drop${dragOver ? " over" : ""}${busy ? " busy" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            pick(e.dataTransfer.files?.[0]);
+          }}
+        >
+          <span className="plan-drop-icon" aria-hidden="true" />
+          <div className="plan-drop-text">
+            <strong>{busy ? "Загружаем план…" : "Загрузите план квартиры"}</strong>
+            <span className="muted small">
+              {info.plan_reader
+                ? "Помещения и площади прочитаем с экспликации сами."
+                : "Он пригодится дизайнеру, замерщику и бригаде."}{" "}
+              PDF, JPEG или PNG до 10 МБ.
+            </span>
+          </div>
+          <div className="plan-drop-actions">
+            <label className={`button-like${busy ? " disabled" : ""}`}>
+              Выбрать файл
+              {fileInput(false)}
+            </label>
+            <label className={`button-like secondary only-touch${busy ? " disabled" : ""}`}>
+              Сфотографировать
+              {fileInput(true)}
+            </label>
+            <span className="muted small only-mouse">или перетащите файл сюда</span>
+          </div>
+        </div>
       ) : (
+        <p className="muted small">План ещё не загружен.</p>
+      )}
+      {badFile && (
+        <p className="error small" role="alert">
+          {badFile}
+        </p>
+      )}
+
+      <p className="field-title">Помещения</p>
+      {!project.plan_url && (
         <p className="muted small">
-          {info.plan_reader
-            ? "Загрузите план — помещения и площади прочитаем с экспликации."
-            : "Помещения заготовлены по площади квартиры. Поправьте площади по плану БТИ."}
+          Мы заранее расписали помещения по общей площади квартиры. Сверьте их с планом БТИ: поправьте площади, добавьте или уберите
+          комнаты.
         </p>
       )}
       <form onSubmit={save}>
-        <div className="table-wrap">
-          <table className="rooms-table">
-            <thead>
-              <tr>
-                <th>Помещение</th>
-                <th>Тип</th>
-                <th>Площадь, м²</th>
-                <th>Высота, м</th>
-                <th>Окна</th>
-                {project.can_edit && <th aria-label="Удалить" />}
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.map((r, i) => (
-                <tr key={r.key}>
-                  <td>
-                    <input aria-label="Название" value={r.name} disabled={!project.can_edit} onChange={(e) => set(i, { name: e.target.value })} />
-                  </td>
-                  <td>
-                    <select aria-label="Тип" value={r.type} disabled={!project.can_edit} onChange={(e) => set(i, { type: e.target.value })}>
-                      {Object.entries(info.room_types).map(([k, t]) => (
-                        <option key={k} value={k}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <input
-                      aria-label="Площадь"
-                      inputMode="decimal"
-                      value={String(r.area)}
-                      disabled={!project.can_edit}
-                      onChange={(e) => set(i, { area: e.target.value.replace(",", ".") as unknown as number })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label="Высота"
-                      inputMode="decimal"
-                      value={String(r.height)}
-                      disabled={!project.can_edit}
-                      onChange={(e) => set(i, { height: e.target.value.replace(",", ".") as unknown as number })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label="Окна"
-                      type="number"
-                      min={0}
-                      max={10}
-                      value={r.windows}
-                      disabled={!project.can_edit}
-                      onChange={(e) => set(i, { windows: Number(e.target.value) })}
-                    />
-                  </td>
-                  {project.can_edit && (
-                    <td>
-                      <button type="button" className="link" disabled={rooms.length < 2} onClick={() => setRooms(rooms.filter((_, j) => j !== i))}>
-                        Убрать
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="rooms-grid" role="table" aria-label="Помещения">
+          <div className="rooms-row rooms-head" role="row">
+            <span role="columnheader">Название</span>
+            <span role="columnheader">Тип</span>
+            <span role="columnheader">Площадь, м²</span>
+            <span role="columnheader">Высота, м</span>
+            <span role="columnheader">Окна</span>
+            {project.can_edit && <span role="columnheader" aria-label="Убрать" />}
+          </div>
+          {rooms.map((r, i) => (
+            <div className="rooms-row" role="row" key={r.key}>
+              <label className="rc-name" role="cell">
+                <span className="rc-label">Название</span>
+                <input value={r.name} disabled={!project.can_edit} onChange={(e) => set(i, { name: e.target.value })} />
+              </label>
+              <label className="rc-type" role="cell">
+                <span className="rc-label">Тип</span>
+                <select value={r.type} disabled={!project.can_edit} onChange={(e) => set(i, { type: e.target.value })}>
+                  {Object.entries(info.room_types).map(([k, t]) => (
+                    <option key={k} value={k}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="rc-num" role="cell">
+                <span className="rc-label">Площадь, м²</span>
+                <input
+                  inputMode="decimal"
+                  value={String(r.area)}
+                  disabled={!project.can_edit}
+                  onChange={(e) => set(i, { area: e.target.value.replace(",", ".") as unknown as number })}
+                />
+              </label>
+              <label className="rc-num" role="cell">
+                <span className="rc-label">Высота, м</span>
+                <input
+                  inputMode="decimal"
+                  value={String(r.height)}
+                  disabled={!project.can_edit}
+                  onChange={(e) => set(i, { height: e.target.value.replace(",", ".") as unknown as number })}
+                />
+              </label>
+              <label className="rc-num" role="cell">
+                <span className="rc-label">Окна</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={r.windows}
+                  disabled={!project.can_edit}
+                  onChange={(e) => set(i, { windows: Number(e.target.value) })}
+                />
+              </label>
+              {project.can_edit && (
+                <span className="rc-del" role="cell">
+                  <button
+                    type="button"
+                    className="link"
+                    title="Убрать помещение"
+                    aria-label={`Убрать «${r.name}»`}
+                    disabled={rooms.length < 2}
+                    onClick={() => setRooms(rooms.filter((_, j) => j !== i))}
+                  >
+                    Убрать
+                  </button>
+                </span>
+              )}
+            </div>
+          ))}
         </div>
-        <p className="muted small">Всего {qty(total.toFixed(1))} м²</p>
+        <p className="rooms-total">
+          Всего <strong>{qty(total.toFixed(1))} м²</strong> · {rooms.length} {plural(rooms.length, "помещение", "помещения", "помещений")}
+        </p>
         {project.can_edit && (
           <div className="row">
             <button type="button" className="secondary" onClick={add}>
               Добавить помещение
             </button>
-            <button type="submit" disabled={busy || !dirty}>
-              Сохранить помещения
+            <button type="submit" className="primary" disabled={busy || !dirty}>
+              {dirty ? "Сохранить помещения" : "Сохранено"}
             </button>
           </div>
         )}

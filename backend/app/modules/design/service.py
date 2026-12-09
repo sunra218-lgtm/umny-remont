@@ -656,7 +656,13 @@ def room_brief(
         "type": room.type,
         "area_m2": room.area,
         "finishes": {
-            slot: {"title": mats[mid].title, "color": mats[mid].color, "pattern": mats[mid].pattern}
+            slot: {
+                "title": mats[mid].title,
+                "color": mats[mid].color,
+                "pattern": mats[mid].pattern,
+                # Фото товара из каталога — образец для нейросети (если включено в админке).
+                "image": mats[mid].image_url or next(iter(mats[mid].images or []), None),
+            }
             for slot, mid in sel.items()
             if mid in mats
         },

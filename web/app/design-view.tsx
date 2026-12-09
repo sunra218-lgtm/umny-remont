@@ -214,6 +214,9 @@ export function DesignViewer({
                 <h2 style={{ margin: 0 }}>
                   {cur.name} <span className="muted small">{qty(cur.area)} м²</span>
                 </h2>
+                {byRoom.get(cur.key)?.by_photo && (
+                  <p className="muted small">Нарисовано по фото выбранных товаров: пол, стены и двери как в магазине.</p>
+                )}
                 {byRoom.get(cur.key)?.stale && (
                   <p className="muted small">
                     Картинка нарисована до ваших последних правок.{" "}

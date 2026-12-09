@@ -294,6 +294,7 @@ class RenderOut(BaseModel):
     status: str
     url: str | None
     error: str | None
+    by_photo: bool = False  # нарисована по фото выбранных товаров
     # Картинка нарисована до последних правок дизайна: показываем её с пометкой, а не прячем —
     # картинки платные, и после любой правки они раньше просто исчезали.
     stale: bool = False
@@ -327,6 +328,7 @@ class ProjectOut(BaseModel):
     pinned: dict[str, list[str]]
     materials: list[MaterialOut]  # всё, что выбрано, — для картинки и подписи
     plan_url: str | None
+    plan_type: str | None = None  # application/pdf | image/jpeg | image/png — для превью
     plan_text: str | None
     version: int
     updated_at: datetime
@@ -407,6 +409,7 @@ async def _out(
         pinned=p.pinned,
         materials=mats,
         plan_url=signed_file_url("plan", p.id, current.id) if p.plan_key else None,
+        plan_type=p.plan_type if p.plan_key else None,
         plan_text=p.plan_text,
         version=p.version,
         updated_at=p.updated_at,
@@ -417,6 +420,7 @@ async def _out(
                 status=r.status,
                 url=signed_file_url("render", r.id, current.id) if r.storage_key else None,
                 error=r.error,
+                by_photo=r.by_photo,
                 stale=stale,
             )
             for r, stale in renders
@@ -946,8 +950,18 @@ async def order_renders(
     mats = {str(m.id): m for m in await service.active_materials(db)}
     # Правки клиента к этому варианту (раунды через Миру) рисуются и в новых картинках.
     wishes = await packs.wishes(db, p)
+    # Фото выбранных товаров как образец для нейросети (админка → «Нейросети»).
+    refs_mode = (await ai_settings.load(db)).photo_refs
+    approved = service.approved_slots(p)
     for room in todo:
         brief = service.room_brief(p, room, mats)
+        ref_slots = (
+            None
+            if refs_mode == "off"
+            else set(approved.get(room.key, []))
+            if refs_mode == "approved"
+            else set(brief["finishes"])
+        )
         db.add(
             DesignRender(
                 id=uuid7(),
@@ -958,7 +972,7 @@ async def order_renders(
                 status="queued",
                 # Обезличенное описание комнаты; текст запроса собирается под сервис.
                 prompt=json.dumps(
-                    packs.add_wishes(privacy.brief_for_ai(p.style, brief), wishes),
+                    packs.add_wishes(privacy.brief_for_ai(p.style, brief, ref_slots), wishes),
                     ensure_ascii=False,
                 ),
             )

@@ -78,11 +78,12 @@ export type DesignProject = {
   pinned: Record<string, string[]>;
   materials: DesignMaterial[];
   plan_url: string | null;
+  plan_type?: string | null;
   plan_text: string | null;
   version: number;
   updated_at: string;
   can_edit: boolean;
-  renders: { room_key: string; status: string; url: string | null; error: string | null; stale?: boolean }[];
+  renders: { room_key: string; status: string; url: string | null; error: string | null; stale?: boolean; by_photo?: boolean }[];
   video_status: string | null;
   video_url: string | null;
   soul?: boolean;

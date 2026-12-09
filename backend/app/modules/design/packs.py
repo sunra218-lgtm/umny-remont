@@ -398,7 +398,18 @@ async def post_revision(
     await db.flush()
     texts = await wishes(db, p)
     mats = {str(m.id): m for m in await service.active_materials(db)}
+    # Фото выбранных товаров как образец — так же, как в обычной картинке комнаты.
+    refs_mode = (await ai_settings.load(db)).photo_refs
+    approved = service.approved_slots(p)
     for room in rooms:
+        brief = service.room_brief(p, room, mats)
+        ref_slots = (
+            None
+            if refs_mode == "off"
+            else set(approved.get(room.key, []))
+            if refs_mode == "approved"
+            else set(brief["finishes"])
+        )
         db.add(
             DesignRender(
                 id=uuid7(),
@@ -409,9 +420,7 @@ async def post_revision(
                 revision_id=rev.id,
                 status="queued",
                 prompt=json.dumps(
-                    add_wishes(
-                        privacy.brief_for_ai(p.style, service.room_brief(p, room, mats)), texts
-                    ),
+                    add_wishes(privacy.brief_for_ai(p.style, brief, ref_slots), texts),
                     ensure_ascii=False,
                 ),
             )

@@ -95,9 +95,29 @@ PATTERN_EN = {
 }
 
 
-def brief_for_ai(style: str, brief: dict[str, Any]) -> dict[str, Any]:
-    """Только то, что нужно нарисовать комнату. Ни одного поля из анкеты клиента."""
-    return {
+# Фото каких позиций показываем нейросети как образец — по важности для картинки.
+# Свет, сантехнику и плинтус нейросеть рисует сама: на общем виде комнаты их почти не видно.
+REF_SLOTS: tuple[str, ...] = ("floor", "walls", "tile", "door", "ceiling")
+MAX_REFS = 4
+
+
+def _ref_url(f: dict[str, Any]) -> str | None:
+    url = str(f.get("image") or "")
+    # Краска на фото — это банка, а не стена: для неё хватает цвета из каталога.
+    if not url.startswith("https://") or len(url) > 500 or f.get("pattern") == "paint":
+        return None
+    return url
+
+
+def brief_for_ai(
+    style: str, brief: dict[str, Any], ref_slots: set[str] | None = None
+) -> dict[str, Any]:
+    """Только то, что нужно нарисовать комнату. Ни одного поля из анкеты клиента.
+
+    ``ref_slots`` — у каких позиций приложить фото товара из каталога магазина как образец
+    (это фото магазина, а не клиента, — за границу его отправлять можно). None — без фото.
+    """
+    out = {
         "style": style if style in STYLE_EN else "minimal",
         "room_type": brief["type"] if brief["type"] in ROOM_TYPES else "living",
         "area_m2": round(float(brief["area_m2"]), 1),
@@ -110,6 +130,16 @@ def brief_for_ai(style: str, brief: dict[str, Any]) -> dict[str, Any]:
             for slot, f in brief["finishes"].items()
         },
     }
+    if ref_slots:
+        refs = []
+        for slot in REF_SLOTS:
+            f = brief["finishes"].get(slot)
+            url = _ref_url(f) if f and slot in ref_slots else None
+            if url:
+                refs.append({"slot": slot, "url": url})
+        if refs:
+            out["refs"] = refs[:MAX_REFS]
+    return out
 
 
 def _wishes(b: dict[str, Any]) -> list[str]:
@@ -131,6 +161,21 @@ def prompt_ru(b: dict[str, Any]) -> str:
         "Дневной свет, широкий угол, без людей и надписей."
     )
     return scrub(text)[:500]
+
+
+def refs_note(b: dict[str, Any], slots: list[str]) -> str:
+    """Пояснение к приложенным фото товаров: какое фото к какой поверхности."""
+    names = [
+        f"photo {i} = {SLOT_EN.get(slot, slot)} ({b['finishes'].get(slot, {}).get('title', '')})"
+        for i, slot in enumerate(slots, 1)
+    ]
+    return scrub(
+        "\nAttached are shop product photos of the exact materials to use: "
+        + "; ".join(names)
+        + ". Reproduce each material's real colour, texture, pattern and sheen on the matching "
+        "surface at realistic scale. Create a new complete room scene: do not copy the photo "
+        "backgrounds, packaging, labels, price tags or watermarks."
+    )[:1500]
 
 
 def prompt_en(b: dict[str, Any]) -> str:
