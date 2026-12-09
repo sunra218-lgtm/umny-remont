@@ -42,7 +42,7 @@ from app.modules.ai import settings as ai_settings
 from app.modules.ai.privacy import forget_names, scrub
 from app.modules.contracts import router as contracts
 from app.modules.design import handoff as flow
-from app.modules.design import service
+from app.modules.design import packs, service
 from app.modules.design.service import Room
 
 log = logging.getLogger(__name__)
@@ -879,6 +879,7 @@ async def chat(object_id: uuid.UUID, body: ChatIn, current: Auth, db: DbSession)
     step = progress(p, org_id is not None)
     j = await journey(db, access, p, step)
     ctx = await context(db, p, org_id)
+    ctx += "\n" + await packs.mira_lines(db, access.obj, p)
     past = await _history(db, object_id, current.id, HISTORY_FOR_MODEL)
     history = [{"role": m.role, "text": m.text} for m in past]
     # Модели ждут, что разговор начинается с клиента.

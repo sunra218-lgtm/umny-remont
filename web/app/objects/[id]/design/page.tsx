@@ -12,7 +12,7 @@ import { ErrorNote, Loading, Shell } from "../../../components";
 import { BrigadePicker, HandoffPanel, type HandoffResult } from "../../../design-flow";
 import { ApprovalBar, MaterialDialog, SlotList, allSlots, isApproved, type SlotRef } from "../../../material-card";
 import { DesignerChat } from "../../../designer-chat";
-import { DesignQuotaCard } from "../../../design-quota";
+import { DesignQuotaCard, DesignRevisionsCard } from "../../../design-quota";
 import { MoveinDesignLink } from "../../../movein";
 import { DesignTabs, DesignViewer, Step, useDesignTab, useOpenSteps } from "../../../design-view";
 import { SecurityPanel } from "../../../security";
@@ -145,6 +145,18 @@ export default function DesignPage() {
         objectId={id}
         refresh={`${project?.version ?? 0}:${project?.renders.length ?? 0}:${project?.renders.filter((r) => r.status === "done").length ?? 0}:${project?.video_status ?? ""}`}
       />
+      {project && !project.soul && (
+        <DesignRevisionsCard
+          objectId={id}
+          rooms={project.rooms.map((r) => ({ key: r.key, name: r.name }))}
+          style={project.style}
+          styleTitle={styleTitle ?? ""}
+          drawing={project.renders.some((r) => r.status === "queued" || r.status === "running")}
+          canEdit={project.can_edit}
+          refresh={`${project.version}:${project.renders.filter((r) => r.status === "done").length}:${project.renders.length}`}
+          onChanged={() => void load()}
+        />
+      )}
       <DesignerChat objectId={id} refresh={`${project?.updated_at ?? ""}:${project?.pricing_org_id ?? ""}`} />
       {project && <DesignTabs tab={tab} onTab={setTab} pictures={pictures} />}
       {project && tab === "view" ? (

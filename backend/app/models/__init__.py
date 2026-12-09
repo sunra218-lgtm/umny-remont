@@ -8,6 +8,7 @@ from app.models.design import (
     MiraMessage,
     StoreFeed,
 )
+from app.models.design_packs import DesignPack, DesignRevision
 from app.models.identity import (
     AuditLog,
     AuthLink,
@@ -87,6 +88,8 @@ __all__ = [
     "DesignMaterial",
     "DesignProject",
     "DesignRender",
+    "DesignPack",
+    "DesignRevision",
     "StoreFeed",
     "MiraMessage",
     "CuratorSignal",
