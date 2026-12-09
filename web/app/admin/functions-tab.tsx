@@ -6,6 +6,7 @@ import { api, errorText } from "@/lib/api";
 
 import { ErrorNote } from "../components";
 
+import { DesignPacksSwitch } from "./design-packs-switch";
 import { ServisPageSwitch } from "./servis-page-switch";
 
 type Pick = { approval: boolean; door_kit: boolean };
@@ -53,6 +54,7 @@ export function FunctionsTab() {
   return (
     <>
       <ServisPageSwitch />
+      <DesignPacksSwitch />
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Подбор отделки в дизайн-проекте</h2>
         <p className="muted">

@@ -75,13 +75,14 @@ class CrmSubscription(UUIDPk, Timestamps, Base):
 
 
 class PlatformCharge(UUIDPk, Timestamps, Base):
-    """Оплата услуги платформы обычным эквайрингом (не безопасная сделка): надзор или CRM.
+    """Оплата услуги платформы обычным эквайрингом (не безопасная сделка): надзор, CRM,
+    выезды приёмщика или пакет дизайна (kind = design, см. design_packs).
     Деньги сразу поступают платформе — это её выручка, а не деньги за работы."""
 
     __tablename__ = "platform_charges"
     __table_args__ = (CheckConstraint("amount_minor > 0", name="amount_positive"),)
 
-    kind: Mapped[str] = mapped_column(String(15), nullable=False)  # supervision | crm | visits
+    kind: Mapped[str] = mapped_column(String(15), nullable=False)  # supervision|crm|visits|design
     supervision_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("supervision_plans.id", ondelete="CASCADE"), index=True
     )

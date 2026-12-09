@@ -88,7 +88,12 @@ async def test_quota_and_library(  # type: ignore[no-untyped-def]
     w = await build_world(client, admin)
     base = f"/api/v1/objects/{w.object_id}/design"
     q = (await client.get(f"{base}/quota", headers=w.customer)).json()
-    assert q["tariff"] == "turnkey" and q["limits"] == {"variants": 2, "images": 6, "videos": 1}
+    assert q["tariff"] == "turnkey" and q["limits"] == {
+        "variants": 2,
+        "images": 6,
+        "videos": 1,
+        "revisions": 2,
+    }
     assert q["used"]["images"] == 0 and q["can_consent"] and not q["consent"]
     # Бригада видит лимиты, но согласие не даёт.
     q_boss = (await client.get(f"{base}/quota", headers=w.boss)).json()

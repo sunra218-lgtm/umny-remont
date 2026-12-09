@@ -147,6 +147,10 @@ class DesignRender(UUIDPk, Timestamps, Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     # Стиль, в котором нарисована картинка: разные стили — разные варианты дизайна по тарифу.
     style: Mapped[str | None] = mapped_column(String(20))
+    # Картинка нарисована по правке клиента (раунд правки) — лимит картинок она не тратит.
+    revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("design_revisions.id", ondelete="SET NULL"), index=True
+    )
     # queued → running → done | failed
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="queued")
     prompt: Mapped[str] = mapped_column(Text, nullable=False)

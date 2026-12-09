@@ -171,13 +171,22 @@ def brief_for_ai(
     return out
 
 
+def _wishes(b: dict[str, Any]) -> list[str]:
+    """Правки клиента к варианту (раунды через Миру) — уже очищенные при сохранении."""
+    raw = b.get("wishes") or []
+    return [scrub(str(w))[:300] for w in raw if str(w).strip()][-5:]
+
+
 def prompt_ru(b: dict[str, Any]) -> str:
     """Для YandexART: по-русски, коротко (до 500 знаков)."""
     style = next((s["title"] for s in STYLES if s["key"] == b["style"]), b["style"]).lower()
     parts = [f["title"].lower() for f in b["finishes"].values()]
+    wishes = _wishes(b)
     text = (
         f"Фотореалистичный интерьер, {ROOM_TYPES.get(b['room_type'], '').lower()} "
-        f"{b['area_m2']:g} м², стиль {style}. Отделка: {', '.join(parts)}. "
+        f"{b['area_m2']:g} м², стиль {style}. "
+        + (f"Пожелания заказчика: {'; '.join(wishes)}. " if wishes else "")
+        + f"Отделка: {', '.join(parts)}. "
         f"Дневной свет, {VIEW_RU.get(b.get('view', 'main'), 'широкий угол')}, "
         "без людей и надписей."
     )
@@ -213,6 +222,7 @@ def prompt_en(b: dict[str, Any]) -> str:
         pattern = PATTERN_EN.get(f["pattern"])
         extra = f", {pattern}" if pattern else ""
         lines.append(f"- {SLOT_EN.get(slot, slot)}: {f['title']} (colour {f['color']}{extra})")
+    wishes = _wishes(b)
     text = (
         f"Photorealistic interior design photo of a {ROOM_EN.get(b['room_type'], 'room')} "
         f"of about {b['area_m2']:g} square metres in a typical modern apartment, "
@@ -223,5 +233,11 @@ def prompt_en(b: dict[str, Any]) -> str:
         "realistic proportions and scale, "
         "tasteful furniture matching the style, high detail. No people, no text, no logos, "
         "no watermarks."
+        + (
+            "\nThe client asked for these changes (in Russian, newest last; apply all of them, "
+            "the newest wins if they conflict):\n" + "\n".join(f"- {w}" for w in wishes)
+            if wishes
+            else ""
+        )
     )
     return scrub(text)[:3000]

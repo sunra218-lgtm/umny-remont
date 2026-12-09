@@ -1249,6 +1249,11 @@ async def apply_charge_event(db: DbSession, event: BankEvent) -> PlatformCharge 
                     address=obj.address_text,
                     url=notes.url(f"/objects/{obj.id}#services"),
                 )
+        elif charge.kind == "design":
+            # Пакет дизайна: варианты, картинки и правки прибавляются к лимитам объекта.
+            from app.modules.design import packs as design_packs
+
+            await design_packs.on_charge(db, charge, "paid")
         elif charge.subscription_id:
             sub = await db.get(CrmSubscription, charge.subscription_id, with_for_update=True)
             assert sub is not None
@@ -1275,9 +1280,17 @@ async def apply_charge_event(db: DbSession, event: BankEvent) -> PlatformCharge 
         )
     elif event.status == "failed" and charge.status == "pending":
         charge.status = "failed"
+        if charge.kind == "design":
+            from app.modules.design import packs as design_packs
+
+            await design_packs.on_charge(db, charge, "failed")
     elif event.status == "refunded" and charge.status == "paid":
         charge.status = "refunded"
         await partners.reverse(db, charge, "Клиенту вернули оплату")
+        if charge.kind == "design":
+            from app.modules.design import packs as design_packs
+
+            await design_packs.on_charge(db, charge, "refunded")
         if charge.kind == "visits" and charge.supervision_id:
             plan = await db.get(SupervisionPlan, charge.supervision_id, with_for_update=True)
             if plan is not None:

@@ -37,6 +37,7 @@ from app.core.storage import get_storage, signed_file_url
 from app.models import (
     Consent,
     ContentItem,
+    DesignPack,
     DesignProject,
     DesignRender,
     DesignVideo,
@@ -68,11 +69,15 @@ class PublicTariff(BaseModel):
     variants: int
     images: int
     videos: int
+    revisions: int = 0
 
 
 class PublicQuotas(BaseModel):
     on: bool
     tariffs: list[PublicTariff]
+    # Пакеты дизайна, которые можно докупить (выключены — пусто).
+    packs: list[Q.PackOut] = []
+    revisions_on: bool = False
 
 
 @router.get("/design/quotas", response_model=PublicQuotas, summary="Дизайн по тарифам (сайт)")
@@ -84,7 +89,15 @@ async def public_quotas(db: DbSession) -> PublicQuotas:
             PublicTariff(code=k, title=Q.TITLES[k], **cfg.tariffs[k].model_dump())
             for k in Q.TARIFF_KEYS
         ],
+        packs=_packs(cfg),
+        revisions_on=cfg.revisions_on,
     )
+
+
+def _packs(cfg: Q.QuotaConfig) -> list[Q.PackOut]:
+    if not cfg.packs_on:
+        return []
+    return [Q.PackOut(**p.model_dump(exclude={"on"})) for p in cfg.packs if p.on]
 
 
 async def _quota_out(
@@ -95,13 +108,40 @@ async def _quota_out(
     ).scalar_one_or_none()
     cfg, tariff, limits, used = await Q.for_object(db, obj, p)
     can = cfg.library_on and is_customer and not obj.soul
+    bought = (
+        (
+            await db.execute(
+                select(DesignPack)
+                .where(DesignPack.object_id == obj.id, DesignPack.status.in_(("paid", "refunded")))
+                .order_by(DesignPack.created_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return Q.QuotaOut(
         on=cfg.on,
         tariff=tariff,
         tariff_title=Q.TITLES[tariff],
         limits=limits,
+        extra=await Q.bought_limits(db, obj.id),
         used=used,
         left=Q.left(limits, used),
+        # «Ремонт с душой» ведёт дизайнер-человек: ни пакетов, ни правок через Миру.
+        packs_on=cfg.packs_on and not obj.soul,
+        packs=[] if obj.soul else _packs(cfg),
+        bought=[
+            Q.BoughtOut(
+                id=b.id,
+                title=b.title,
+                status=b.status,
+                price_minor=b.price_minor,
+                created_at=b.created_at,
+            )
+            for b in bought
+        ],
+        revisions_on=cfg.revisions_on and not obj.soul,
+        finalized_at=p.finalized_at if p else None,
         library_on=cfg.library_on,
         can_consent=can,
         consent=can
@@ -336,7 +376,16 @@ async def put_admin_quota(
     cfg = await Q.save(
         db,
         Q.QuotaConfig(
-            on=body.on, library_on=body.library_on, tariffs={**old.tariffs, **body.tariffs}
+            on=body.on,
+            library_on=body.library_on,
+            # Чего не прислали (например, правок из старой админки) — оставляем как было.
+            tariffs={
+                **old.tariffs,
+                **{
+                    k: old.tariffs[k].model_copy(update=v.model_dump(exclude_unset=True))
+                    for k, v in body.tariffs.items()
+                },
+            },
         ),
     )
     audit(
