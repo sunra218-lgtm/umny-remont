@@ -15,6 +15,7 @@ type AiSettings = {
   openai_model: string;
   openai_quality: "low" | "medium" | "high";
   photo_refs: "off" | "approved" | "all";
+  extra_views: boolean;
   tunnel_chat_model: string;
   flux_model: string;
 };
@@ -206,6 +207,14 @@ export function AiTab() {
             Нейросеть получает фото пола, обоев, плитки, двери и потолка из каталога магазина, и на картинке получаются именно
             эти материалы. Работает у OpenAI. Если сервис фото не принимает, картинка рисуется по описанию, как раньше. Фото
             товаров — не данные клиента.
+          </p>
+          <label className="ai-option">
+            <input type="checkbox" checked={form.extra_views} onChange={(e) => set("extra_views", e.target.checked)} />
+            Дополнительные ракурсы по желанию клиента: от окна, от двери, из угла, крупный план
+          </label>
+          <p className="muted small">
+            Клиент дорисовывает их после общего вида комнаты. Нейросеть получает общий вид как образец, поэтому на всех
+            ракурсах одна и та же комната. Каждый ракурс — одна картинка по тарифу.
           </p>
           <label>
             Версия Flux

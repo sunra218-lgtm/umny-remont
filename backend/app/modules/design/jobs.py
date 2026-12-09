@@ -71,9 +71,16 @@ async def _start(
 ) -> images.Started | None:
     """Первый сервис, который принял задание. Туннель лёг или ключ не подошёл — берём следующий."""
     last: Exception | None = None
+    extra: dict[str, bytes] = {}
+    base_key = (images.parse_brief(r.prompt) or {}).get("base_key")
+    if base_key:
+        try:  # общий вид комнаты — образец для другого ракурса
+            extra["base"] = await get_storage().get(str(base_key))
+        except Exception as exc:  # noqa: BLE001 — нет файла: рисуем ракурс без образца
+            log.warning("Картинка %s: общий вид не прочитался: %s", r.id, exc)
     for provider in chain:
         try:
-            started = await images.start(provider, r.prompt, r.id.int % 1_000_000, ai)
+            started = await images.start(provider, r.prompt, r.id.int % 1_000_000, ai, **extra)
         except (images.ImageError, httpx.HTTPError) as exc:
             log.warning("Картинка %s: %s отказал: %s", r.id, provider, exc)
             last = exc

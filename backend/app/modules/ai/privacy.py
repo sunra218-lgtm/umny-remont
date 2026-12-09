@@ -109,8 +109,35 @@ def _ref_url(f: dict[str, Any]) -> str | None:
     return url
 
 
+# Ракурсы комнаты. main — общий вид (рисуется первым), остальные — по желанию клиента.
+VIEWS: dict[str, str] = {
+    "main": "Общий вид",
+    "window": "От окна",
+    "door": "От двери",
+    "corner": "Из угла",
+    "detail": "Крупный план отделки",
+}
+VIEW_EN = {
+    "main": "eye-level wide-angle shot",
+    "window": "eye-level wide-angle shot from the window side looking back towards the door",
+    "door": "eye-level shot from the doorway looking into the room",
+    "corner": "eye-level diagonal shot from the far corner of the room",
+    "detail": "close-up detail shot showing the floor, wall and door finishes and how they meet",
+}
+VIEW_RU = {
+    "main": "широкий угол",
+    "window": "вид от окна в сторону двери",
+    "door": "вид от двери",
+    "corner": "вид из дальнего угла по диагонали",
+    "detail": "крупный план отделки пола, стен и двери",
+}
+
+
 def brief_for_ai(
-    style: str, brief: dict[str, Any], ref_slots: set[str] | None = None
+    style: str,
+    brief: dict[str, Any],
+    ref_slots: set[str] | None = None,
+    view: str = "main",
 ) -> dict[str, Any]:
     """Только то, что нужно нарисовать комнату. Ни одного поля из анкеты клиента.
 
@@ -130,6 +157,8 @@ def brief_for_ai(
             for slot, f in brief["finishes"].items()
         },
     }
+    if view != "main" and view in VIEWS:
+        out["view"] = view
     if ref_slots:
         refs = []
         for slot in REF_SLOTS:
@@ -158,7 +187,8 @@ def prompt_ru(b: dict[str, Any]) -> str:
         f"{b['area_m2']:g} м², стиль {style}. "
         + (f"Пожелания заказчика: {'; '.join(wishes)}. " if wishes else "")
         + f"Отделка: {', '.join(parts)}. "
-        "Дневной свет, широкий угол, без людей и надписей."
+        f"Дневной свет, {VIEW_RU.get(b.get('view', 'main'), 'широкий угол')}, "
+        "без людей и надписей."
     )
     if b.get("furnish"):  # «Заезжай и живи»: комната с мебелью и декором из комплекта
         text = text.replace(
@@ -167,11 +197,11 @@ def prompt_ru(b: dict[str, Any]) -> str:
     return scrub(text)[:500]
 
 
-def refs_note(b: dict[str, Any], slots: list[str]) -> str:
+def refs_note(b: dict[str, Any], slots: list[str], start: int = 1) -> str:
     """Пояснение к приложенным фото товаров: какое фото к какой поверхности."""
     names = [
         f"photo {i} = {SLOT_EN.get(slot, slot)} ({b['finishes'].get(slot, {}).get('title', '')})"
-        for i, slot in enumerate(slots, 1)
+        for i, slot in enumerate(slots, start)
     ]
     return scrub(
         "\nAttached are shop product photos of the exact materials to use: "
@@ -180,6 +210,13 @@ def refs_note(b: dict[str, Any], slots: list[str]) -> str:
         "surface at realistic scale. Create a new complete room scene: do not copy the photo "
         "backgrounds, packaging, labels, price tags or watermarks."
     )[:1500]
+
+
+BASE_NOTE = (
+    "\nThe first attached photo is this same room already designed. Keep exactly the same "
+    "room, layout, windows, furniture, materials, colours and lighting; only change the camera "
+    "viewpoint as described."
+)
 
 
 def prompt_en(b: dict[str, Any]) -> str:
@@ -196,7 +233,8 @@ def prompt_en(b: dict[str, Any]) -> str:
         f"{STYLE_EN.get(b['style'], 'modern')} style.\n"
         "Use exactly these finishing materials (product names are in Russian):\n"
         + "\n".join(lines)
-        + "\nSoft natural daylight, eye-level wide-angle shot, realistic proportions and scale, "
+        + f"\nSoft natural daylight, {VIEW_EN.get(b.get('view', 'main'), VIEW_EN['main'])}, "
+        "realistic proportions and scale, "
         "tasteful furniture matching the style, high detail. No people, no text, no logos, "
         "no watermarks."
         + (
