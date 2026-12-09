@@ -78,6 +78,7 @@ export type DesignProject = {
   pinned: Record<string, string[]>;
   materials: DesignMaterial[];
   plan_url: string | null;
+  plan_type?: string | null;
   plan_text: string | null;
   version: number;
   updated_at: string;
