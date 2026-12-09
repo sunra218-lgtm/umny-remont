@@ -48,7 +48,7 @@ from app.modules.ai import settings as ai_settings
 from app.modules.catalog.pricelists import org_name
 from app.modules.design import handoff as flow
 from app.modules.design import integrations as ext
-from app.modules.design import pick_settings, quota, service
+from app.modules.design import packs, pick_settings, quota, service
 from app.modules.design.service import Estimate, Room, SecurityOffer
 from app.modules.factory import client as factory
 from app.modules.factory import settings as factory_settings
@@ -65,14 +65,26 @@ def _can_edit(access: ObjectAccess) -> bool:
     )
 
 
-def _check_open(p: DesignProject, access: ObjectAccess) -> None:
-    """В «Ремонте с душой» утверждённый дизайн меняется только через доработку у дизайнера."""
-    if access.obj.soul and p.finalized_at is not None:
+def _check_open(p: DesignProject, access: ObjectAccess, final_ok: bool = False) -> None:
+    """В «Ремонте с душой» утверждённый дизайн меняется только через доработку у дизайнера.
+    В остальных — заказчик сам нажал «Утвердить дизайн»: картинку и отделку больше не меняем,
+    пока он не нажмёт «Вернуть на доработку». Бригаду, смету, ролик можно и после утверждения
+    (final_ok)."""
+    if p.finalized_at is None:
+        return
+    if access.obj.soul:
         raise Problem(
             409,
             "design-final",
             "Дизайн утверждён",
             "Чтобы что-то поменять, попросите дизайнера доработать проект.",
+        )
+    if not final_ok:
+        raise Problem(
+            409,
+            "design-final",
+            "Дизайн утверждён",
+            "Чтобы что-то поменять, нажмите «Вернуть на доработку» на странице дизайна.",
         )
 
 
@@ -447,7 +459,7 @@ async def _out(
 
 
 async def _editable(
-    db: DbSession, current: CurrentUser, object_id: uuid.UUID
+    db: DbSession, current: CurrentUser, object_id: uuid.UUID, final_ok: bool = False
 ) -> tuple[DesignProject, ObjectAccess]:
     access = await load_object(db, current, object_id, lock=True)
     if not _can_edit(access):
@@ -456,7 +468,7 @@ async def _editable(
     p = await _project(db, object_id)
     if p is None:
         raise Problem(404, "not-found", "Сначала выберите стиль")
-    _check_open(p, access)
+    _check_open(p, access, final_ok)
     return p, access
 
 
@@ -700,7 +712,7 @@ class ApproveIn(BaseModel):
 async def approve(
     object_id: uuid.UUID, body: ApproveIn, current: Auth, request: Request, db: DbSession
 ) -> ProjectOut:
-    p, access = await _editable(db, current, object_id)
+    p, access = await _editable(db, current, object_id, final_ok=True)
     await pick_settings.require(db, "approval")
     if body.slot and not body.room_key:
         raise Problem(422, "bad-slot", "Укажите комнату")
@@ -758,7 +770,7 @@ async def put_door(
     request: Request,
     db: DbSession,
 ) -> ProjectOut:
-    p, access = await _editable(db, current, object_id)
+    p, access = await _editable(db, current, object_id, final_ok=True)
     await pick_settings.require(db, "door_kit")
     room = next((Room(**r) for r in p.rooms if r["key"] == room_key), None)
     if room is None:
@@ -847,7 +859,7 @@ class SecurityIn(BaseModel):
 async def put_security(
     object_id: uuid.UUID, body: SecurityIn, current: Auth, request: Request, db: DbSession
 ) -> ProjectOut:
-    p, access = await _editable(db, current, object_id)
+    p, access = await _editable(db, current, object_id, final_ok=True)
     unknown = set(body.systems) - set(SECURITY_KEYS)
     if unknown:
         raise Problem(422, "bad-security", "Такой системы безопасности нет")
@@ -932,6 +944,8 @@ async def order_renders(
     if not access.is_admin:
         await quota.check_renders(db, access.obj, p, len(todo))
     mats = {str(m.id): m for m in await service.active_materials(db)}
+    # Правки клиента к этому варианту (раунды через Миру) рисуются и в новых картинках.
+    wishes = await packs.wishes(db, p)
     for room in todo:
         brief = service.room_brief(p, room, mats)
         db.add(
@@ -943,7 +957,10 @@ async def order_renders(
                 style=p.style,
                 status="queued",
                 # Обезличенное описание комнаты; текст запроса собирается под сервис.
-                prompt=json.dumps(privacy.brief_for_ai(p.style, brief), ensure_ascii=False),
+                prompt=json.dumps(
+                    packs.add_wishes(privacy.brief_for_ai(p.style, brief), wishes),
+                    ensure_ascii=False,
+                ),
             )
         )
     audit(
@@ -1012,7 +1029,7 @@ async def _video_brief(
 async def order_video(
     object_id: uuid.UUID, current: Auth, request: Request, db: DbSession
 ) -> ProjectOut:
-    p, access = await _editable(db, current, object_id)
+    p, access = await _editable(db, current, object_id, final_ok=True)
     conn = await factory_settings.load(db)
     if conn is None:
         raise Problem(409, "video-off", "Ролики подключим, когда будет готов контент-завод")
@@ -1089,7 +1106,7 @@ class PricingIn(BaseModel):
 async def put_pricing(
     object_id: uuid.UUID, body: PricingIn, current: Auth, request: Request, db: DbSession
 ) -> ProjectOut:
-    p, access = await _editable(db, current, object_id)
+    p, access = await _editable(db, current, object_id, final_ok=True)
     if access.obj.contractor_org_id is not None:
         raise Problem(
             409,
@@ -1135,7 +1152,7 @@ class HandoffResultOut(BaseModel):
 async def post_handoff(
     object_id: uuid.UUID, body: HandoffIn, current: Auth, request: Request, db: DbSession
 ) -> HandoffResultOut:
-    p, access = await _editable(db, current, object_id)
+    p, access = await _editable(db, current, object_id, final_ok=True)
     if not (body.estimate or body.materials):
         raise Problem(422, "validation-error", "Выберите, что собрать: смету или материалы")
     if not p.rooms or not any(p.selections.values()):

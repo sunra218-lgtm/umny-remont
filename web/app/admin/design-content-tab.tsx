@@ -6,7 +6,20 @@ import { api, download, errorText } from "@/lib/api";
 
 import { ErrorNote } from "../components";
 
-type Row = { code: string; title: string; variants: number; images: number; videos: number };
+type Row = { code: string; title: string; variants: number; images: number; videos: number; revisions: number };
+type Pack = {
+  key: string;
+  title: string;
+  about: string;
+  price_rub: number;
+  variants: number;
+  images: number;
+  revisions: number;
+  videos: number;
+  on: boolean;
+};
+type Purchase = { id: string; object_id: string; address: string; title: string; price_minor: number; status: string; created_at: string };
+type PacksCfg = { packs_on: boolean; revisions_on: boolean; packs: Pack[]; purchases: Purchase[] };
 type Cfg = { on: boolean; library_on: boolean; tariffs: Row[] };
 
 type Item = {
@@ -53,6 +66,7 @@ export function DesignContentTab() {
   return (
     <>
       <QuotaCard />
+      <PacksCard />
       <LibraryCard />
     </>
   );
@@ -74,7 +88,9 @@ function QuotaCard() {
     setError(null);
     setSaved(false);
     try {
-      const tariffs = Object.fromEntries(next.tariffs.map((t) => [t.code, { variants: t.variants, images: t.images, videos: t.videos }]));
+      const tariffs = Object.fromEntries(
+        next.tariffs.map((t) => [t.code, { variants: t.variants, images: t.images, videos: t.videos, revisions: t.revisions }]),
+      );
       setCfg(await api<Cfg>("/admin/design/quota", { method: "PUT", body: { on: next.on, library_on: next.library_on, tariffs } }));
       setSaved(true);
     } catch (err) {
@@ -84,7 +100,7 @@ function QuotaCard() {
     }
   }
 
-  function set(code: string, key: "variants" | "images" | "videos", value: string) {
+  function set(code: string, key: "variants" | "images" | "videos" | "revisions", value: string) {
     if (!cfg) return;
     const n = Math.max(0, Math.floor(Number(value) || 0));
     setCfg({ ...cfg, tariffs: cfg.tariffs.map((t) => (t.code === code ? { ...t, [key]: n } : t)) });
@@ -107,7 +123,8 @@ function QuotaCard() {
       </p>
       <p className="muted small">
         Вариант дизайна — стиль, в котором нарисована хотя бы одна комната. Картинка — одна комната (перерисовка после правок тоже
-        считается). Ролик — видео-визуализация из контент-завода. 0 — не входит в тариф. Если в «Нейросетях» задан потолок картинок на
+        считается). Ролик — видео-визуализация из контент-завода. Правка — клиент пишет Мире, что поменять, и вариант перерисовывается
+        (картинки правки не тратят картинки). 0 — не входит в тариф. Купленные пакеты дизайна прибавляются к этим числам. Если в «Нейросетях» задан потолок картинок на
         объект за 30 дней, действует меньший из двух.
       </p>
       <div className="table-wrap">
@@ -118,13 +135,14 @@ function QuotaCard() {
               <th>Вариантов дизайна</th>
               <th>Картинок комнат</th>
               <th>Видео-визуализаций</th>
+              <th>Правок через Миру</th>
             </tr>
           </thead>
           <tbody>
             {cfg.tariffs.map((t) => (
               <tr key={t.code}>
                 <td>{t.title}</td>
-                {(["variants", "images", "videos"] as const).map((k) => (
+                {(["variants", "images", "videos", "revisions"] as const).map((k) => (
                   <td key={k}>
                     <input
                       type="number"
@@ -162,6 +180,160 @@ function QuotaCard() {
         </p>
       </div>
       <ErrorNote text={error} />
+    </div>
+  );
+}
+
+const PACK_NUMS: { key: "price_rub" | "variants" | "images" | "revisions" | "videos"; title: string; max: number }[] = [
+  { key: "price_rub", title: "Цена, ₽", max: 1000000 },
+  { key: "variants", title: "+ вариантов", max: 20 },
+  { key: "images", title: "+ картинок", max: 300 },
+  { key: "revisions", title: "+ правок", max: 20 },
+  { key: "videos", title: "+ видео", max: 10 },
+];
+
+/** Пакеты дизайна: что клиент докупает к тарифу и почём. Включаются в «Функциях». */
+function PacksCard() {
+  const [cfg, setCfg] = useState<PacksCfg | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<PacksCfg>("/admin/design/packs")
+      .then(setCfg)
+      .catch((err) => setError(errorText(err)));
+  }, []);
+
+  function patch(i: number, p: Partial<Pack>) {
+    if (!cfg) return;
+    setCfg({ ...cfg, packs: cfg.packs.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+    setSaved(false);
+  }
+
+  function add() {
+    if (!cfg) return;
+    const n = cfg.packs.length + 1;
+    setCfg({
+      ...cfg,
+      packs: [...cfg.packs, { key: `pack${n}`, title: "Новый пакет", about: "", price_rub: 1000, variants: 0, images: 0, revisions: 1, videos: 0, on: false }],
+    });
+  }
+
+  async function save() {
+    if (!cfg) return;
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      setCfg(await api<PacksCfg>("/admin/design/packs", { method: "PUT", body: { packs: cfg.packs } }));
+      setSaved(true);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!cfg) return <div className="card">{error ? <ErrorNote text={error} /> : "Загрузка…"}</div>;
+  return (
+    <div className="card">
+      <h2 style={{ marginTop: 0 }}>Пакеты дизайна: {cfg.packs_on ? "продаются" : "выключены"}</h2>
+      <p className="muted">
+        Клиент докупает пакет на странице дизайна, если вариантов, картинок или правок по тарифу не хватило. Оплата — счётом платформы, как
+        выезды приёмщика; после оплаты пакет сразу прибавляется к лимитам объекта. Изменение цены не трогает уже купленные пакеты. Включить и
+        выключить продажу пакетов и правки через Миру — вкладка «Функции».
+      </p>
+      <p className="muted small">
+        Себестоимость для ориентира: картинка ≈ 25–30 ₽, одна правка (перерисовка 5–6 комнат) ≈ 180 ₽, видео — по тарифу контент-завода.
+      </p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Продаётся</th>
+              <th>Название и описание</th>
+              {PACK_NUMS.map((n) => (
+                <th key={n.key}>{n.title}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {cfg.packs.map((p, i) => (
+              <tr key={i}>
+                <td>
+                  <input type="checkbox" checked={p.on} onChange={(e) => patch(i, { on: e.target.checked })} aria-label={`${p.title}: продаётся`} />
+                </td>
+                <td style={{ minWidth: 240 }}>
+                  <input value={p.title} maxLength={60} onChange={(e) => patch(i, { title: e.target.value })} aria-label="Название" />
+                  <textarea
+                    rows={2}
+                    maxLength={300}
+                    value={p.about}
+                    onChange={(e) => patch(i, { about: e.target.value })}
+                    aria-label="Описание для клиента"
+                    style={{ width: "100%", marginTop: 4 }}
+                  />
+                  <span className="muted small">код: {p.key}</span>
+                </td>
+                {PACK_NUMS.map((n) => (
+                  <td key={n.key}>
+                    <input
+                      type="number"
+                      min={n.key === "price_rub" ? 1 : 0}
+                      max={n.max}
+                      value={p[n.key]}
+                      onChange={(e) => patch(i, { [n.key]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                      style={{ width: n.key === "price_rub" ? 100 : 70 }}
+                      aria-label={`${p.title}: ${n.title}`}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="row" style={{ gap: 12 }}>
+        <button type="button" disabled={busy} onClick={() => void save()}>
+          {busy ? "Сохраняем…" : "Сохранить пакеты"}
+        </button>
+        <button type="button" className="secondary" disabled={busy || cfg.packs.length >= 10} onClick={add}>
+          Добавить пакет
+        </button>
+        {saved && <span className="muted">Сохранено</span>}
+      </p>
+      <ErrorNote text={error} />
+      {cfg.purchases.length > 0 && (
+        <details>
+          <summary>Последние покупки ({cfg.purchases.length})</summary>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Объект</th>
+                  <th>Пакет</th>
+                  <th>Сумма</th>
+                  <th>Статус</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cfg.purchases.map((x) => (
+                  <tr key={x.id}>
+                    <td>{new Date(x.created_at).toLocaleDateString("ru-RU")}</td>
+                    <td>
+                      <a href={`/objects/${x.object_id}`}>{x.address}</a>
+                    </td>
+                    <td>{x.title}</td>
+                    <td>{(x.price_minor / 100).toLocaleString("ru-RU")} ₽</td>
+                    <td>{x.status === "paid" ? "оплачен" : x.status === "refunded" ? "возврат" : "не оплачен"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
     </div>
   );
 }

@@ -24,6 +24,7 @@ from app.modules.contracts.router import router as contracts_router
 from app.modules.daily.router import router as daily_router
 from app.modules.design.content import router as design_content_router
 from app.modules.design.designer import router as designer_router
+from app.modules.design.packs import router as design_packs_router
 from app.modules.design.router import router as design_router
 from app.modules.design.stores_router import router as stores_router
 from app.modules.disputes.router import router as disputes_router
@@ -109,6 +110,7 @@ def create_app() -> FastAPI:
     api.include_router(factory_router)
     api.include_router(design_router)
     api.include_router(design_content_router)
+    api.include_router(design_packs_router)
     api.include_router(lux_router)
     api.include_router(soul_router)
     api.include_router(curator_router)
