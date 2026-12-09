@@ -140,6 +140,10 @@ class DesignRender(UUIDPk, Timestamps, Base):
         ForeignKey("design_projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     room_key: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Ракурс: main — общий вид, window/door/corner/detail — дополнительные по желанию клиента.
+    view: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="main", server_default="main"
+    )
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     # Стиль, в котором нарисована картинка: разные стили — разные варианты дизайна по тарифу.
     style: Mapped[str | None] = mapped_column(String(20))

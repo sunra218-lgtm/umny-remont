@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { qty } from "@/lib/format";
 
-import type { DesignInfo, DesignMaterial, DesignProject } from "./design";
+import { mainRenders, type DesignInfo, type DesignMaterial, type DesignProject } from "./design";
 
 /**
  * Шаг дизайн-проекта, который сворачивается. В свёрнутом виде видно главное одной строкой
@@ -145,12 +145,13 @@ export function DesignViewer({
   project: DesignProject;
   materials: Map<string, DesignMaterial>;
   busy: boolean;
-  onDraw: (roomKey: string) => void;
+  onDraw: (roomKey: string, view?: string) => void;
   onDrawAll: () => void;
   onVideo: () => void;
   onEdit: (roomKey: string) => void;
 }) {
-  const byRoom = new Map(project.renders.map((r) => [r.room_key, r]));
+  const main = mainRenders(project);
+  const byRoom = new Map(main.map((r) => [r.room_key, r]));
   const shots = project.rooms.filter((r) => byRoom.get(r.key)?.url);
   const [i, setI] = useState(0);
   const cur = shots[Math.min(i, Math.max(0, shots.length - 1))];
@@ -178,8 +179,18 @@ export function DesignViewer({
     return !x || x.stale || x.status === "failed";
   }).length;
   const drawing = new Set(
-    project.renders.filter((r) => r.status === "queued" || r.status === "running").map((r) => r.room_key),
+    main.filter((r) => r.status === "queued" || r.status === "running").map((r) => r.room_key),
   );
+  // Дополнительные ракурсы текущей комнаты: от окна, от двери, из угла, крупный план.
+  const [view, setView] = useState("main");
+  useEffect(() => setView("main"), [cur?.key]);
+  const extra = cur ? project.renders.filter((r) => r.room_key === cur.key && (r.view ?? "main") !== "main") : [];
+  const extraBy = new Map(extra.map((r) => [r.view as string, r]));
+  const shown = (view !== "main" && extraBy.get(view)?.url) || byRoom.get(cur?.key ?? "")?.url;
+  const curMain = cur ? byRoom.get(cur.key) : undefined;
+  const canMoreViews =
+    !!info.extra_views && info.renderer && project.can_edit && !!curMain?.url && !curMain.stale && curMain.status === "done";
+  const views = Object.entries(info.views ?? {}).filter(([k]) => k !== "main");
 
   return (
     <>
@@ -197,7 +208,7 @@ export function DesignViewer({
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={byRoom.get(cur.key)?.url as string} alt={`Как может выглядеть: ${cur.name}`} />
+              <img src={shown as string} alt={`Как может выглядеть: ${cur.name}`} />
               {n > 1 && (
                 <>
                   <button type="button" className="viewer-nav prev" aria-label="Предыдущая комната" onClick={prev}>
@@ -214,6 +225,37 @@ export function DesignViewer({
                 <h2 style={{ margin: 0 }}>
                   {cur.name} <span className="muted small">{qty(cur.area)} м²</span>
                 </h2>
+                {(extra.length > 0 || canMoreViews) && (
+                  <div className="viewer-views small" role="group" aria-label="Ракурсы комнаты">
+                    <button type="button" className={view === "main" ? "on" : ""} onClick={() => setView("main")}>
+                      {info.views?.main ?? "Общий вид"}
+                    </button>
+                    {views.map(([k, title]) => {
+                      const r = extraBy.get(k);
+                      if (r?.url && !r.stale)
+                        return (
+                          <button key={k} type="button" className={view === k ? "on" : ""} onClick={() => setView(k)}>
+                            {title}
+                          </button>
+                        );
+                      if (r && (r.status === "queued" || r.status === "running"))
+                        return (
+                          <span key={k} className="badge">
+                            {title}: рисуем…
+                          </span>
+                        );
+                      if (!canMoreViews) return null;
+                      return (
+                        <button key={k} type="button" className="add" disabled={busy} onClick={() => onDraw(cur.key, k)}>
+                          + {title}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {canMoreViews && views.some(([k]) => !extraBy.get(k)?.url || extraBy.get(k)?.stale) && (
+                  <p className="muted small">Хотите посмотреть комнату с другой стороны? Каждый ракурс — одна картинка по тарифу.</p>
+                )}
                 {byRoom.get(cur.key)?.by_photo && (
                   <p className="muted small">Нарисовано по фото выбранных товаров: пол, стены и двери как в магазине.</p>
                 )}

@@ -18,6 +18,7 @@ import { SecurityPanel } from "../../../security";
 import { RoomDecor, SoulPanel, type Decor, type Soul } from "../../../soul";
 import {
   RoomPreview,
+  mainRenders,
   roughRub,
   type DesignEstimate,
   type DesignInfo,
@@ -123,8 +124,8 @@ export default function DesignPage() {
   const slotRefs = project ? allSlots(project, info) : [];
   const slotsTotal = slotRefs.length;
   const approvedNow = project ? slotRefs.filter((r) => isApproved(project, r)).length : 0;
-  const drawRoom = (roomKey: string) =>
-    run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: { room_key: roomKey } }));
+  const drawRoom = (roomKey: string, view = "main") =>
+    run(() => api<DesignProject>(`/objects/${id}/design/renders`, { method: "POST", body: { room_key: roomKey, view } }));
   const orderVideo = () => run(() => api<DesignProject>(`/objects/${id}/design/video`, { method: "POST" }));
 
   function editRoom(roomKey: string) {
@@ -714,12 +715,13 @@ function Rooms({
     for (const x of [...catalog, ...project.materials]) m.set(x.id, x);
     return m;
   }, [catalog, project.materials]);
-  const renders = new Map(project.renders.filter((r) => r.url).map((r) => [r.room_key, r.url as string]));
+  const main = mainRenders(project);
+  const renders = new Map(main.filter((r) => r.url).map((r) => [r.room_key, r.url as string]));
   const drawing = new Set(
-    project.renders.filter((r) => r.status === "queued" || r.status === "running").map((r) => r.room_key),
+    main.filter((r) => r.status === "queued" || r.status === "running").map((r) => r.room_key),
   );
-  const stale = new Set(project.renders.filter((r) => r.stale).map((r) => r.room_key));
-  const failed = new Map(project.renders.filter((r) => r.status === "failed").map((r) => [r.room_key, r.error]));
+  const stale = new Set(main.filter((r) => r.stale).map((r) => r.room_key));
+  const failed = new Map(main.filter((r) => r.status === "failed").map((r) => [r.room_key, r.error]));
   const [at, setAt] = useState<SlotRef | null>(null);
 
   return (

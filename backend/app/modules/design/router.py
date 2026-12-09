@@ -9,6 +9,7 @@ import asyncio
 import json
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from pydantic import BaseModel, Field
@@ -132,6 +133,9 @@ class DesignInfo(BaseModel):
     door_kit: dict[str, str] = {k: title for k, title, *_ in DOOR_KIT}
     # Что из подбора включено в админке → «Функции».
     pick: dict[str, bool] = pick_settings.DEFAULTS
+    # Дополнительные ракурсы комнаты по желанию клиента (админка → «Нейросети»).
+    extra_views: bool = False
+    views: dict[str, str] = privacy.VIEWS
 
 
 @router.get("/design/info", response_model=DesignInfo, summary="Стили, комнаты и что подключено")
@@ -152,6 +156,7 @@ async def info(current: Auth, db: DbSession) -> DesignInfo:
         renderer=bool(ai_settings.image_chain(ai)),
         video=await factory_settings.load(db) is not None,
         pick=await pick_settings.load(db),
+        extra_views=ai.extra_views,
     )
 
 
@@ -279,6 +284,7 @@ async def put_material(
 
 class RenderOut(BaseModel):
     room_key: str
+    view: str = "main"  # ракурс: main — общий вид, остальные — privacy.VIEWS
     status: str
     url: str | None
     error: str | None
@@ -376,18 +382,20 @@ async def _out(
         )
     ).scalars()
     room_keys = {r["key"] for r in p.rooms}
-    latest: dict[str, DesignRender] = {}
-    older: dict[str, DesignRender] = {}
+    # Отдельно по каждому ракурсу комнаты: (комната, ракурс).
+    latest: dict[tuple[str, str], DesignRender] = {}
+    older: dict[tuple[str, str], DesignRender] = {}
     for r in all_renders:
         if r.room_key not in room_keys:
             continue
+        key = (r.room_key, r.view)
         if r.version == p.version:
-            latest[r.room_key] = r
+            latest[key] = r
         elif r.status == "done" and r.storage_key:
-            older[r.room_key] = r  # последняя готовая из прежних версий
-    renders = [
-        (r, False) for r in latest.values() if r.status != "failed" or r.room_key not in older
-    ] + [(r, True) for k, r in older.items() if k not in latest or latest[k].status == "failed"]
+            older[key] = r  # последняя готовая из прежних версий
+    renders = [(r, False) for k, r in latest.items() if r.status != "failed" or k not in older] + [
+        (r, True) for k, r in older.items() if k not in latest or latest[k].status == "failed"
+    ]
     return ProjectOut(
         id=p.id,
         object_id=p.object_id,
@@ -405,6 +413,7 @@ async def _out(
         renders=[
             RenderOut(
                 room_key=r.room_key,
+                view=r.view,
                 status=r.status,
                 url=signed_file_url("render", r.id, current.id) if r.storage_key else None,
                 error=r.error,
@@ -895,6 +904,8 @@ async def get_estimate(
 class RendersIn(BaseModel):
     # Картинки платные: по умолчанию рисуем одну комнату. Без room_key — все сразу.
     room_key: str | None = Field(default=None, max_length=40)
+    # Ракурс. Кроме общего вида — только для одной комнаты и после её общего вида.
+    view: Literal["main", "window", "door", "corner", "detail"] = "main"
 
 
 @router.post(
@@ -913,11 +924,17 @@ async def order_renders(
     only = body.room_key if body else None
     if only is not None and only not in {r["key"] for r in p.rooms}:
         raise Problem(404, "room-not-found", "Такого помещения нет в проекте")
-    if not ai_settings.image_chain(await ai_settings.load(db)):
+    ai_cfg = await ai_settings.load(db)
+    if not ai_settings.image_chain(ai_cfg):
         raise Problem(409, "renderer-off", "Нейросеть для картинок не подключена")
-    existing = {
-        r.room_key
-        for r in (
+    view = body.view if body else "main"
+    if view != "main":
+        if not ai_cfg.extra_views:
+            raise Problem(409, "views-off", "Дополнительные ракурсы выключены")
+        if only is None:
+            raise Problem(422, "room-required", "Ракурс рисуется для одной комнаты")
+    rows = list(
+        (
             await db.execute(
                 select(DesignRender).where(
                     DesignRender.project_id == p.id,
@@ -926,7 +943,19 @@ async def order_renders(
                 )
             )
         ).scalars()
-    }
+    )
+    # Общий вид комнаты — образец, чтобы другие ракурсы показывали ту же комнату.
+    main = next(
+        (
+            r
+            for r in rows
+            if r.room_key == only and r.view == "main" and r.status == "done" and r.storage_key
+        ),
+        None,
+    )
+    if view != "main" and main is None:
+        raise Problem(409, "main-view-first", "Сначала нарисуйте общий вид этой комнаты")
+    existing = {r.room_key for r in rows if r.view == view}
     todo = [
         Room(**r)
         for r in p.rooms
@@ -937,7 +966,7 @@ async def order_renders(
         await quota.check_renders(db, access.obj, p, len(todo))
     mats = {str(m.id): m for m in await service.active_materials(db)}
     # Фото выбранных товаров как образец для нейросети (админка → «Нейросети»).
-    refs_mode = (await ai_settings.load(db)).photo_refs
+    refs_mode = ai_cfg.photo_refs
     approved = service.approved_slots(p)
     for room in todo:
         brief = service.room_brief(p, room, mats)
@@ -957,8 +986,9 @@ async def order_renders(
                 style=p.style,
                 status="queued",
                 # Обезличенное описание комнаты; текст запроса собирается под сервис.
+                view=view,
                 prompt=json.dumps(
-                    privacy.brief_for_ai(p.style, brief, ref_slots), ensure_ascii=False
+                    _render_brief(p.style, brief, ref_slots, view, main), ensure_ascii=False
                 ),
             )
         )
@@ -972,6 +1002,20 @@ async def order_renders(
     )
     await db.commit()
     return await _out(db, p, access, current)
+
+
+def _render_brief(
+    style: str,
+    brief: dict,
+    ref_slots: set[str] | None,
+    view: str,
+    main: DesignRender | None,
+) -> dict:
+    out = privacy.brief_for_ai(style, brief, ref_slots, view)
+    if view != "main" and main is not None and main.storage_key:
+        # Где лежит общий вид — его читает наш сервер, наружу уходит только сама картинка.
+        out["base_key"] = main.storage_key
+    return out
 
 
 # Ссылки на картинки комнат для завода живут 12 часов: ролик может ждать в очереди.
@@ -995,6 +1039,7 @@ async def _video_brief(
                     DesignRender.version == p.version,
                     DesignRender.status == "done",
                     DesignRender.storage_key.is_not(None),
+                    DesignRender.view == "main",
                 )
             )
         ).scalars()
