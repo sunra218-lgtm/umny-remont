@@ -607,10 +607,6 @@ async def put_admin_packs(
 # ---------- для Миры ----------
 
 
-def _rub(n: int) -> str:
-    return f"{n:,}".replace(",", " ") + " ₽"
-
-
 async def mira_lines(db: AsyncSession, obj: Any, p: DesignProject | None) -> str:
     """Что Мира знает о лимитах, правках и пакетах дизайна — чтобы подсказывать клиенту,
     когда правки или картинки заканчиваются. Пусто, если всё выключено."""
@@ -640,12 +636,15 @@ async def mira_lines(db: AsyncSession, obj: Any, p: DesignProject | None) -> str
             )
     offers = [x for x in cfg.packs if x.on] if cfg.packs_on else []
     if offers:
+        # Цен пакетов не даём: каждая лишняя сумма ослабляет проверку «Мира не выдумывает цены».
+        # Клиент видит цены в блоке «Пакеты дизайна».
         lines.append(
             "Если вариантов, картинок или правок не хватает — пакеты дизайна в блоке «Пакеты "
-            "дизайна» на странице дизайна: "
+            "дизайна» на странице дизайна (цены там же): "
             + "; ".join(
-                f"«{x.title}» {_rub(x.price_rub)} (+{x.variants} вар., +{x.images} карт., "
-                f"+{x.revisions} правок" + (f", +{x.videos} видео" if x.videos else "") + ")"
+                f"«{x.title}» (+{x.variants} вар., +{x.images} карт., +{x.revisions} правок"
+                + (f", +{x.videos} видео" if x.videos else "")
+                + ")"
                 for x in offers
             )
             + "."

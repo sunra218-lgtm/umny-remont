@@ -261,7 +261,13 @@ function PacksCard() {
             {cfg.packs.map((p, i) => (
               <tr key={i}>
                 <td>
-                  <input type="checkbox" checked={p.on} onChange={(e) => patch(i, { on: e.target.checked })} aria-label={`${p.title}: продаётся`} />
+                  <input
+                    type="checkbox"
+                    checked={p.on}
+                    onChange={(e) => patch(i, { on: e.target.checked })}
+                    aria-label={`${p.title}: продаётся`}
+                    style={{ width: 18, height: 18 }}
+                  />
                 </td>
                 <td style={{ minWidth: 240 }}>
                   <input value={p.title} maxLength={60} onChange={(e) => patch(i, { title: e.target.value })} aria-label="Название" />
