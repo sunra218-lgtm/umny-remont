@@ -14,6 +14,7 @@ type AiSettings = {
   gigachat_model: string;
   openai_model: string;
   openai_quality: "low" | "medium" | "high";
+  photo_refs: "off" | "approved" | "all";
   tunnel_chat_model: string;
   flux_model: string;
 };
@@ -193,6 +194,19 @@ export function AiTab() {
               <option value="low">Черновое (дешевле)</option>
             </select>
           </label>
+          <label>
+            Рисовать по фото выбранных товаров
+            <select value={form.photo_refs} onChange={(e) => set("photo_refs", e.target.value as AiSettings["photo_refs"])}>
+              <option value="all">Да, по всем выбранным товарам</option>
+              <option value="approved">Только по утверждённым заказчиком</option>
+              <option value="off">Нет, только по описанию</option>
+            </select>
+          </label>
+          <p className="muted small">
+            Нейросеть получает фото пола, обоев, плитки, двери и потолка из каталога магазина, и на картинке получаются именно
+            эти материалы. Работает у OpenAI. Если сервис фото не принимает, картинка рисуется по описанию, как раньше. Фото
+            товаров — не данные клиента.
+          </p>
           <label>
             Версия Flux
             <input value={form.flux_model} onChange={(e) => set("flux_model", e.target.value)} />
