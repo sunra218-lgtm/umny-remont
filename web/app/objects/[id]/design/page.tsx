@@ -13,6 +13,7 @@ import { BrigadePicker, HandoffPanel, type HandoffResult } from "../../../design
 import { ApprovalBar, MaterialDialog, SlotList, allSlots, isApproved, type SlotRef } from "../../../material-card";
 import { DesignerChat } from "../../../designer-chat";
 import { DesignQuotaCard } from "../../../design-quota";
+import { MoveinDesignLink } from "../../../movein";
 import { DesignTabs, DesignViewer, Step, useDesignTab, useOpenSteps } from "../../../design-view";
 import { SecurityPanel } from "../../../security";
 import { RoomDecor, SoulPanel, type Decor, type Soul } from "../../../soul";
@@ -347,6 +348,7 @@ export default function DesignPage() {
                   />
                 </Step>
               )}
+              <MoveinDesignLink objectId={id} num={estimate ? 8 : 7} />
             </>
           )}
         </>

@@ -40,6 +40,7 @@ from app.models.money_flow import (
     PurchaseOrderItem,
     Signature,
 )
+from app.models.movein import HomePartner, MoveinItem, MoveinKit, MoveinRender
 from app.models.nadzor import CrmSubscription, PlatformCharge, SupervisionPlan
 from app.models.partners import Partner, PartnerPayout, PartnerReferral, PartnerReward
 from app.models.promo import PromoVideo
@@ -95,6 +96,10 @@ __all__ = [
     "DesignerProfile",
     "FurnitureEvent",
     "FurnitureItem",
+    "HomePartner",
+    "MoveinItem",
+    "MoveinKit",
+    "MoveinRender",
     "FurnitureOrder",
     "FurnitureOrderItem",
     "ContractorChange",

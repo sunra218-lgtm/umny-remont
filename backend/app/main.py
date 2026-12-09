@@ -37,6 +37,7 @@ from app.modules.lux.router import router as lux_router
 from app.modules.market.replace import router as replace_router
 from app.modules.market.router import router as market_router
 from app.modules.me.router import router as me_router
+from app.modules.movein.router import router as movein_router
 from app.modules.nadzor.router import router as nadzor_router
 from app.modules.objects.crew import router as crew_router
 from app.modules.objects.modules import router as object_modules_router
@@ -110,6 +111,7 @@ def create_app() -> FastAPI:
     api.include_router(design_router)
     api.include_router(design_content_router)
     api.include_router(lux_router)
+    api.include_router(movein_router)
     api.include_router(soul_router)
     api.include_router(curator_router)
     api.include_router(inspections_router)

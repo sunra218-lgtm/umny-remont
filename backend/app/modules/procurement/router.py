@@ -39,6 +39,7 @@ from app.models import (
     DesignRender,
     EngineerQuestion,
     MaterialRequest,
+    MoveinRender,
     ObjectAssignment,
     Organization,
     OwnPurchase,
@@ -534,6 +535,7 @@ async def file_content(
         "portfolio",
         "plan",
         "render",
+        "movein",
         "designer",
         "receipt",
         "content",
@@ -564,6 +566,9 @@ async def file_content(
     elif kind == "render":
         rr = await db.get(DesignRender, file_id)
         key, content_type = (rr.storage_key, "image/jpeg") if rr else (None, None)
+    elif kind == "movein":
+        mr = await db.get(MoveinRender, file_id)
+        key, content_type = (mr.storage_key, "image/jpeg") if mr else (None, None)
     elif kind == "content":
         ci = await db.get(ContentItem, file_id)
         ok = ci is not None and ci.status != "withdrawn"

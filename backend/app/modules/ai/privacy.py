@@ -151,6 +151,10 @@ def prompt_ru(b: dict[str, Any]) -> str:
         f"{b['area_m2']:g} м², стиль {style}. Отделка: {', '.join(parts)}. "
         "Дневной свет, широкий угол, без людей и надписей."
     )
+    if b.get("furnish"):  # «Заезжай и живи»: комната с мебелью и декором из комплекта
+        text = text.replace(
+            "Дневной свет", "Мебель: " + ", ".join(b["furnish"]).lower() + ". Дневной свет", 1
+        )
     return scrub(text)[:500]
 
 
@@ -186,4 +190,9 @@ def prompt_en(b: dict[str, Any]) -> str:
         "tasteful furniture matching the style, high detail. No people, no text, no logos, "
         "no watermarks."
     )
+    if b.get("furnish"):  # «Заезжай и живи»: комната с мебелью и декором из комплекта
+        text += (
+            "\nFully furnished and ready to live in, with exactly this furniture, appliances "
+            "and decor (names are in Russian): " + "; ".join(b["furnish"]) + "."
+        )
     return scrub(text)[:3000]

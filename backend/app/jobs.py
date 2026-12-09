@@ -6,6 +6,7 @@ python -m app.jobs reminders  — напомнить бригадам об от�
 python -m app.jobs cameras    — забрать кадры с IP-камер
 python -m app.jobs purge      — удалить старые кадры камер
 python -m app.jobs renders    — картинки комнат дизайн-проекта
+python -m app.jobs movein     — картинки комнат с мебелью («Заезжай и живи»)
 python -m app.jobs videos     — статус роликов контент-завода
 python -m app.jobs promos     — статус рекламных роликов платформы из контент-завода
 python -m app.jobs tracking   — отметки пути заказов мебели
@@ -32,6 +33,7 @@ from app.modules.cameras.service import capture_ip_cameras, purge_old_frames
 from app.modules.design.jobs import poll_videos, process_renders, refresh_store_feeds
 from app.modules.factory.jobs import poll_promos
 from app.modules.lux.jobs import poll_tracking
+from app.modules.movein.jobs import process_movein_renders
 from app.modules.notifications import service as notes
 from app.modules.notifications.service import MSK
 from app.modules.procurement.router import expire_orders
@@ -117,6 +119,7 @@ async def worker() -> None:
                 await _with_db(purge_old_frames)
             if every("renders", 10):
                 await _with_db(process_renders)
+                await _with_db(process_movein_renders)
             if every("videos", 60):
                 await _with_db(poll_videos)
                 await _with_db(poll_promos)
@@ -138,6 +141,7 @@ JOBS = {
     "cameras": capture_ip_cameras,
     "purge": purge_old_frames,
     "renders": process_renders,
+    "movein": process_movein_renders,
     "videos": poll_videos,
     "promos": poll_promos,
     "tracking": poll_tracking,
