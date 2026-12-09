@@ -6,19 +6,29 @@
 * ``yandexart`` — YandexART в Яндекс Облаке, запасной вариант внутри РФ.
 
 В зарубежные сервисы уходит только обезличенное описание комнаты (см. privacy.py).
+Чтобы на картинке были именно выбранные пол, обои, плитка и дверь, OpenAI получает ещё и фото
+этих товаров из каталога магазина (запрос /images/edits с картинками-образцами). Фото товаров —
+не данные клиента. Не принял сервис фото — рисуем как раньше, по тексту.
 Номер задания хранится с приставкой сервиса: «ya:…», «flux:…»; OpenAI отдаёт картинку сразу.
 """
 
+import asyncio
 import base64
+import io
+import ipaddress
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
 from app.core.config import get_settings
 from app.modules.ai import privacy
 from app.modules.ai.settings import FOREIGN, AiSettings, openai_base, openai_key
+
+log = logging.getLogger(__name__)
 
 ART_URL = "https://llm.api.cloud.yandex.net/foundationModels/v1/imageGenerationAsync"
 OPERATIONS_URL = "https://llm.api.cloud.yandex.net:443/operations/"
@@ -33,6 +43,7 @@ class Started:
     provider: str
     op: str | None = None
     image: bytes | None = None
+    by_photo: bool = False  # нарисовано по фото выбранных товаров
 
 
 def parse_brief(stored: str) -> dict[str, Any] | None:
@@ -77,6 +88,15 @@ async def start(
     prompt = prompt_for(provider, stored)
     if provider == "openai":
         async with httpx.AsyncClient(timeout=180, transport=transport) as client:
+            brief = parse_brief(stored) or {}
+            refs = brief.get("refs") or [] if ai.photo_refs != "off" else []
+            if refs:
+                try:
+                    image = await _openai_with_refs(client, ai, prompt, brief, refs)
+                    if image is not None:
+                        return Started(provider, image=image, by_photo=True)
+                except (ImageError, httpx.HTTPError, KeyError, ValueError) as exc:
+                    log.warning("Картинка по фото товаров не получилась, рисуем по тексту: %s", exc)
             resp = await client.post(
                 f"{openai_base(ai)}/images/generations",
                 json={
@@ -128,6 +148,85 @@ async def start(
             resp.raise_for_status()
             return Started(provider, op=f"ya:{resp.json()['id']}")
     raise ImageError(f"Неизвестный сервис картинок: {provider}")
+
+
+REF_MAX_BYTES = 8 * 1024 * 1024
+REF_SIDE = 1024
+
+
+async def _is_public(host: str) -> bool:
+    """Адрес из фида магазина ведёт в интернет, а не во внутреннюю сеть сервера."""
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, 443)
+    except OSError:
+        return False
+    return bool(infos) and all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+
+
+def _to_jpeg(raw: bytes) -> bytes:
+    from PIL import Image
+
+    with Image.open(io.BytesIO(raw)) as img:
+        img = img.convert("RGB")
+        img.thumbnail((REF_SIDE, REF_SIDE))
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=90)
+        return out.getvalue()
+
+
+async def _fetch_ref(client: httpx.AsyncClient, url: str) -> bytes | None:
+    """Фото товара: только https, только публичный адрес, не больше 8 МБ, всегда картинка."""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or not await _is_public(parts.hostname):
+        return None
+    try:
+        async with client.stream("GET", url, timeout=20) as resp:
+            if resp.status_code != 200:
+                return None
+            if not resp.headers.get("content-type", "image/").startswith("image/"):
+                return None
+            raw = b""
+            async for chunk in resp.aiter_bytes():
+                raw += chunk
+                if len(raw) > REF_MAX_BYTES:
+                    return None
+        return _to_jpeg(raw)
+    except Exception as exc:  # noqa: BLE001 — нет одного фото: рисуем с остальными
+        log.info("Фото товара %s не скачалось: %s", url, exc)
+        return None
+
+
+async def _openai_with_refs(
+    client: httpx.AsyncClient,
+    ai: AiSettings,
+    prompt: str,
+    brief: dict[str, Any],
+    refs: list[dict[str, str]],
+) -> bytes | None:
+    """Картинка по фото товаров. None — ни одно фото не скачалось, рисуем по тексту."""
+    got = await asyncio.gather(*(_fetch_ref(client, str(r.get("url", ""))) for r in refs))
+    pairs = [(str(r["slot"]), img) for r, img in zip(refs, got, strict=True) if img]
+    if not pairs:
+        return None
+    resp = await client.post(
+        f"{openai_base(ai)}/images/edits",
+        data={
+            "model": ai.openai_model,
+            "prompt": prompt + privacy.refs_note(brief, [slot for slot, _ in pairs]),
+            "size": "1536x1024",
+            "quality": ai.openai_quality,
+            "output_format": "jpeg",
+            "n": "1",
+        },
+        files=[("image[]", (f"{i}.jpg", img, "image/jpeg")) for i, (_, img) in enumerate(pairs)],
+        headers={"Authorization": f"Bearer {openai_key(ai)}"},
+    )
+    if resp.status_code >= 400:
+        raise ImageError(_error_text(resp))
+    item = resp.json()["data"][0]
+    if item.get("b64_json"):
+        return base64.b64decode(item["b64_json"])
+    return await _download(client, str(item["url"]))
 
 
 async def poll(op: str, transport: httpx.AsyncBaseTransport | None = None) -> bytes | None:

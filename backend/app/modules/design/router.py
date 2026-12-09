@@ -282,6 +282,7 @@ class RenderOut(BaseModel):
     status: str
     url: str | None
     error: str | None
+    by_photo: bool = False  # нарисована по фото выбранных товаров
     # Картинка нарисована до последних правок дизайна: показываем её с пометкой, а не прячем —
     # картинки платные, и после любой правки они раньше просто исчезали.
     stale: bool = False
@@ -405,6 +406,7 @@ async def _out(
                 status=r.status,
                 url=signed_file_url("render", r.id, current.id) if r.storage_key else None,
                 error=r.error,
+                by_photo=r.by_photo,
                 stale=stale,
             )
             for r, stale in renders
@@ -932,8 +934,18 @@ async def order_renders(
     if not access.is_admin:
         await quota.check_renders(db, access.obj, p, len(todo))
     mats = {str(m.id): m for m in await service.active_materials(db)}
+    # Фото выбранных товаров как образец для нейросети (админка → «Нейросети»).
+    refs_mode = (await ai_settings.load(db)).photo_refs
+    approved = service.approved_slots(p)
     for room in todo:
         brief = service.room_brief(p, room, mats)
+        ref_slots = (
+            None
+            if refs_mode == "off"
+            else set(approved.get(room.key, []))
+            if refs_mode == "approved"
+            else set(brief["finishes"])
+        )
         db.add(
             DesignRender(
                 id=uuid7(),
@@ -943,7 +955,9 @@ async def order_renders(
                 style=p.style,
                 status="queued",
                 # Обезличенное описание комнаты; текст запроса собирается под сервис.
-                prompt=json.dumps(privacy.brief_for_ai(p.style, brief), ensure_ascii=False),
+                prompt=json.dumps(
+                    privacy.brief_for_ai(p.style, brief, ref_slots), ensure_ascii=False
+                ),
             )
         )
     audit(

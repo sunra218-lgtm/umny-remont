@@ -36,6 +36,10 @@ class AiSettings(BaseModel):
     gigachat_model: str = MODEL
     openai_model: str = MODEL
     openai_quality: Literal["low", "medium", "high"] = "high"
+    # Фото выбранных товаров как образец для картинки (пол, обои, плитка, дверь, потолок).
+    # all — у всех выбранных, approved — только у утверждённых заказчиком, off — только текст.
+    # Работает у OpenAI gpt-image; если сервис фото не принимает, рисуем по тексту.
+    photo_refs: Literal["off", "approved", "all"] = "all"
     # Текстовая модель туннеля для чата Миры (SmartAPI и другие OpenAI-совместимые).
     tunnel_chat_model: str = Field(
         default="gpt-4o-mini", min_length=1, max_length=80, pattern=r"^[A-Za-z0-9._:/-]+$"

@@ -132,7 +132,7 @@ class DesignProject(UUIDPk, Timestamps, Base):
 
 
 class DesignRender(UUIDPk, Timestamps, Base):
-    """Картинка комнаты от нейросети (YandexART), если она включена."""
+    """Картинка комнаты от нейросети (OpenAI, Flux или YandexART), если она включена."""
 
     __tablename__ = "design_renders"
 
@@ -149,6 +149,10 @@ class DesignRender(UUIDPk, Timestamps, Base):
     operation_id: Mapped[str | None] = mapped_column(String(100))
     storage_key: Mapped[str | None] = mapped_column(String(300))
     error: Mapped[str | None] = mapped_column(String(300))
+    # Нарисовано по фото выбранных товаров (а не только по текстовому описанию).
+    by_photo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
 
 class MiraMessage(UUIDPk, Base):
