@@ -190,6 +190,10 @@ def prompt_ru(b: dict[str, Any]) -> str:
         f"Дневной свет, {VIEW_RU.get(b.get('view', 'main'), 'широкий угол')}, "
         "без людей и надписей."
     )
+    if b.get("furnish"):  # «Заезжай и живи»: комната с мебелью и декором из комплекта
+        text = text.replace(
+            "Дневной свет", "Мебель: " + ", ".join(b["furnish"]).lower() + ". Дневной свет", 1
+        )
     return scrub(text)[:500]
 
 
@@ -240,4 +244,9 @@ def prompt_en(b: dict[str, Any]) -> str:
             else ""
         )
     )
+    if b.get("furnish"):  # «Заезжай и живи»: комната с мебелью и декором из комплекта
+        text += (
+            "\nFully furnished and ready to live in, with exactly this furniture, appliances "
+            "and decor (names are in Russian): " + "; ".join(b["furnish"]) + "."
+        )
     return scrub(text)[:3000]

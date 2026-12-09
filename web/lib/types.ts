@@ -88,7 +88,7 @@ export type ObjectStatus =
 
 export type Person = { id: string; phone: string; full_name: string | null };
 
-export type ModuleCode = "design" | "materials" | "nadzor" | "inspector";
+export type ModuleCode = "design" | "materials" | "nadzor" | "inspector" | "movein";
 export type ModulePreset = "customer" | "designer" | "builder" | "realtor" | "custom";
 
 export type RepairObject = {

@@ -25,6 +25,8 @@ from app.models.enums import (
     SignedDocumentType,
     StageStatus,
 )
+from app.modules.movein import config as movein_config
+from app.modules.movein import service as movein
 from app.modules.nadzor.router import stop_points_apply
 from app.modules.notifications import service as notes
 from app.modules.payments import service as payments
@@ -356,6 +358,8 @@ async def sign_confirm(
             )
         else:
             await payments.request_release(db, act, current.id)
+        # Последний этап принят — предлагаем «Заезжай и живи» (если модуль включён).
+        await movein.offer_after_acceptance(db, access.obj, await movein_config.load(db))
     await db.commit()
     return await act_out(db, act, access)
 

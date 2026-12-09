@@ -48,6 +48,7 @@ import { Cameras } from "../../cameras";
 import { ObjectMarket } from "../../market";
 import { DesignEntry } from "../../design";
 import { LuxSection } from "../../lux";
+import { MoveinEntry } from "../../movein";
 import { CuratorSection } from "../../soul";
 import { DailyPlans } from "../../daily";
 import { BasketForm, OrderCard } from "../../orders";
@@ -99,6 +100,7 @@ export default function ObjectPage() {
       <ErrorNote text={error} />
       <NextStep obj={obj} />
       <CrewStep obj={obj} />
+      <MoveinEntry obj={obj} place="top" />
       <div className="split">
         <div>
           {obj.work_model === "nadzor" && <SupervisionSection obj={obj} onChanged={load} />}
@@ -118,6 +120,7 @@ export default function ObjectPage() {
           <ModulesSection obj={obj} onChanged={load} />
           {obj.work_model !== "nadzor" && <SupervisionSection obj={obj} onChanged={load} />}
           <LuxSection obj={obj} onChanged={load} />
+          <MoveinEntry obj={obj} place="side" />
           <CuratorSection obj={obj} />
           <Team obj={obj} me={me} />
           <Cameras obj={obj} />

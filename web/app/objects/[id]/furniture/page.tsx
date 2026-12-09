@@ -84,7 +84,7 @@ export default function FurniturePage() {
       <h1>Мебель и предметы интерьера</h1>
       <p className="muted">{obj.address_text}</p>
       <ErrorNote text={error} />
-      {obj.package !== "lux" && (
+      {obj.package !== "lux" && others.length === 0 && (
         <p className="card">
           Заказ мебели — часть пакета «Люкс». Включить его можно на <Link href={`/objects/${id}#lux`}>странице объекта</Link>.
         </p>

@@ -11,7 +11,7 @@ import type { ModuleCode, ModulePreset, RepairObject } from "@/lib/types";
 
 import { ErrorNote } from "./components";
 
-export const MODULES: ModuleCode[] = ["design", "materials", "nadzor", "inspector"];
+export const MODULES: ModuleCode[] = ["design", "materials", "nadzor", "inspector", "movein"];
 export const PRESETS: Exclude<ModulePreset, "custom">[] = ["customer", "designer", "builder", "realtor"];
 const PRESET_MODULES: Record<Exclude<ModulePreset, "custom">, ModuleCode[]> = {
   customer: MODULES,
