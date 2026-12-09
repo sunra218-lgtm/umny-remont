@@ -315,6 +315,7 @@ class ProjectOut(BaseModel):
     pinned: dict[str, list[str]]
     materials: list[MaterialOut]  # всё, что выбрано, — для картинки и подписи
     plan_url: str | None
+    plan_type: str | None = None  # application/pdf | image/jpeg | image/png — для превью
     plan_text: str | None
     version: int
     updated_at: datetime
@@ -395,6 +396,7 @@ async def _out(
         pinned=p.pinned,
         materials=mats,
         plan_url=signed_file_url("plan", p.id, current.id) if p.plan_key else None,
+        plan_type=p.plan_type if p.plan_key else None,
         plan_text=p.plan_text,
         version=p.version,
         updated_at=p.updated_at,
