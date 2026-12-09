@@ -24,6 +24,9 @@ export default function ObjectsPage() {
   // Пусто — набор подскажет партнёр, который привёл заказчика, иначе «всё делает сервис».
   const [preset, setPreset] = useState<ModulePreset | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // «Кто привёл клиента» спрашиваем только у того, кто заводит квартиру за клиента:
+  // у админа и у партнёра (риэлтор, дизайнер, строитель). Заказчик себя не выбирает.
+  const [isPartner, setIsPartner] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -35,6 +38,12 @@ export default function ObjectsPage() {
   useEffect(() => {
     if (me) void load();
   }, [me, load]);
+  useEffect(() => {
+    if (!me || me.is_platform_admin) return;
+    api<{ partner: unknown }>("/partner/me")
+      .then((r) => setIsPartner(r.partner != null))
+      .catch(() => setIsPartner(false));
+  }, [me]);
 
   if (loading || !me) return <Shell><Loading /></Shell>;
   const isStaff = me.memberships.length > 0;
@@ -82,7 +91,7 @@ export default function ObjectsPage() {
               <input id="area" inputMode="decimal" value={area} onChange={(e) => setArea(e.target.value)} placeholder="54,3" />
             </div>
             <WorkModelPicker value={workModel} onChange={setWorkModel} />
-            <PresetPicker value={preset ?? "customer"} onChange={setPreset} />
+            {(me.is_platform_admin || isPartner) && <PresetPicker value={preset ?? "customer"} onChange={setPreset} />}
             {me.is_platform_admin && (
               <div>
                 <label htmlFor="cphone">Телефон заказчика</label>
