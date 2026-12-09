@@ -24,6 +24,8 @@ export type DesignInfo = {
   door_sides: Record<string, string>;
   door_kit: Record<string, string>;
   pick: { approval: boolean; door_kit: boolean };
+  extra_views?: boolean;
+  views?: Record<string, string>;
 };
 
 export type DesignMaterial = {
@@ -83,7 +85,7 @@ export type DesignProject = {
   version: number;
   updated_at: string;
   can_edit: boolean;
-  renders: { room_key: string; status: string; url: string | null; error: string | null; stale?: boolean; by_photo?: boolean }[];
+  renders: { room_key: string; status: string; url: string | null; error: string | null; stale?: boolean; by_photo?: boolean; view?: string }[];
   video_status: string | null;
   video_url: string | null;
   soul?: boolean;
@@ -332,4 +334,9 @@ export function DesignEntry({ obj }: { obj: RepairObject }) {
       )}
     </section>
   );
+}
+
+/** Картинки общего вида комнат: дополнительные ракурсы показываются отдельно. */
+export function mainRenders(project: DesignProject): DesignProject["renders"] {
+  return project.renders.filter((r) => (r.view ?? "main") === "main");
 }

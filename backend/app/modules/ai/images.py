@@ -83,18 +83,20 @@ async def start(
     seed: int,
     ai: AiSettings,
     transport: httpx.AsyncBaseTransport | None = None,
+    base: bytes | None = None,
 ) -> Started:
+    """``base`` — готовый общий вид этой комнаты: образец для другого ракурса (только OpenAI)."""
     s = get_settings()
     prompt = prompt_for(provider, stored)
     if provider == "openai":
         async with httpx.AsyncClient(timeout=180, transport=transport) as client:
             brief = parse_brief(stored) or {}
             refs = brief.get("refs") or [] if ai.photo_refs != "off" else []
-            if refs:
+            if refs or base:
                 try:
-                    image = await _openai_with_refs(client, ai, prompt, brief, refs)
-                    if image is not None:
-                        return Started(provider, image=image, by_photo=True)
+                    got = await _openai_with_refs(client, ai, prompt, brief, refs, base)
+                    if got is not None:
+                        return Started(provider, image=got[0], by_photo=got[1])
                 except (ImageError, httpx.HTTPError, KeyError, ValueError) as exc:
                     log.warning("Картинка по фото товаров не получилась, рисуем по тексту: %s", exc)
             resp = await client.post(
@@ -202,31 +204,44 @@ async def _openai_with_refs(
     prompt: str,
     brief: dict[str, Any],
     refs: list[dict[str, str]],
-) -> bytes | None:
-    """Картинка по фото товаров. None — ни одно фото не скачалось, рисуем по тексту."""
+    base: bytes | None = None,
+) -> tuple[bytes, bool] | None:
+    """Картинка по фото товаров (и по общему виду комнаты, если это другой ракурс) и признак
+    «по фото товаров». None — ни одного образца нет, рисуем по тексту."""
     got = await asyncio.gather(*(_fetch_ref(client, str(r.get("url", ""))) for r in refs))
     pairs = [(str(r["slot"]), img) for r, img in zip(refs, got, strict=True) if img]
-    if not pairs:
+    if base is not None:
+        try:
+            base = _to_jpeg(base)
+        except Exception:  # noqa: BLE001 — испорченный файл: рисуем без него
+            base = None
+    if not pairs and base is None:
         return None
+    note = privacy.BASE_NOTE if base is not None else ""
+    if pairs:
+        note += privacy.refs_note(brief, [slot for slot, _ in pairs], 2 if base else 1)
+    files = [img for _, img in pairs]
+    if base is not None:
+        files.insert(0, base)
     resp = await client.post(
         f"{openai_base(ai)}/images/edits",
         data={
             "model": ai.openai_model,
-            "prompt": prompt + privacy.refs_note(brief, [slot for slot, _ in pairs]),
+            "prompt": prompt + note,
             "size": "1536x1024",
             "quality": ai.openai_quality,
             "output_format": "jpeg",
             "n": "1",
         },
-        files=[("image[]", (f"{i}.jpg", img, "image/jpeg")) for i, (_, img) in enumerate(pairs)],
+        files=[("image[]", (f"{i}.jpg", img, "image/jpeg")) for i, img in enumerate(files)],
         headers={"Authorization": f"Bearer {openai_key(ai)}"},
     )
     if resp.status_code >= 400:
         raise ImageError(_error_text(resp))
     item = resp.json()["data"][0]
     if item.get("b64_json"):
-        return base64.b64decode(item["b64_json"])
-    return await _download(client, str(item["url"]))
+        return base64.b64decode(item["b64_json"]), bool(pairs)
+    return await _download(client, str(item["url"])), bool(pairs)
 
 
 async def poll(op: str, transport: httpx.AsyncBaseTransport | None = None) -> bytes | None:

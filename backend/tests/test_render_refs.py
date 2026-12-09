@@ -229,3 +229,84 @@ async def test_order_renders_with_refs(  # type: ignore[no-untyped-def]
         await db.commit()
     await post(client, f"{base}/renders", w.customer, {"room_key": room})
     assert "refs" not in await stored()
+
+
+def test_view_prompts() -> None:
+    b = privacy.brief_for_ai("loft", BRIEF, None, "window")
+    assert b["view"] == "window" and "window side" in privacy.prompt_en(b)
+    assert "от окна" in privacy.prompt_ru(b)
+    main = privacy.brief_for_ai("loft", BRIEF)
+    assert "view" not in main and "eye-level wide-angle shot," in privacy.prompt_en(main)
+
+
+async def test_view_from_main_image(tunnel: None) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/images/edits"
+        body = request.content.decode("latin-1")
+        assert body.count('name="image[]"') == 1 and "same room already designed" in body
+        return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(b"v").decode()}]})
+
+    stored = json.dumps(privacy.brief_for_ai("loft", BRIEF, None, "door"))
+    t = httpx.MockTransport(handler)
+    got = await images.start("openai", stored, 1, _ai(), transport=t, base=_png())
+    # Образец — общий вид, а не фото товаров: подпись «по фото товаров» не ставим.
+    assert got.image == b"v" and not got.by_photo
+
+
+async def test_order_extra_views(  # type: ignore[no-untyped-def]
+    client: AsyncClient,
+    admin: dict[str, str],
+    tunnel: None,
+    media_dir,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async for db in get_session():
+        await service.seed_materials(db)
+    w = await build_world(client, admin)
+    base = f"/api/v1/objects/{w.object_id}/design"
+    p = (await client.put(base, json={"style": "loft"}, headers={**w.customer, **idem()})).json()
+    room = p["rooms"][0]["key"]
+    info = (await client.get("/api/v1/design/info", headers=w.customer)).json()
+    assert info["extra_views"] and info["views"]["window"] == "От окна"
+
+    seen: list[bytes | None] = []
+
+    async def fake_start(provider, stored, seed, a, base=None):  # type: ignore[no-untyped-def]
+        seen.append(base)
+        return images.Started(provider, image=_png())
+
+    monkeypatch.setattr(images, "start", fake_start)
+
+    async def order(body: dict) -> httpx.Response:
+        return await post(client, f"{base}/renders", w.customer, body)
+
+    assert (await order({"view": "window"})).status_code == 422  # без комнаты
+    assert (await order({"room_key": room, "view": "window"})).status_code == 409  # нет общего вида
+    assert (await order({"room_key": room})).status_code == 200
+    async for db in get_session():
+        await jobs.process_renders(db)
+    r = await order({"room_key": room, "view": "window"})
+    assert r.status_code == 200, r.text
+    async for db in get_session():
+        await jobs.process_renders(db)
+        stored = (
+            await db.execute(select(DesignRender).where(DesignRender.view == "window"))
+        ).scalar_one()
+        assert json.loads(stored.prompt)["base_key"].startswith("renders/")
+    assert seen[0] is None and seen[1] is not None  # ракурс рисуется по общему виду
+    p = (await client.get(base, headers=w.customer)).json()
+    views = sorted(x["view"] for x in p["renders"] if x["room_key"] == room)
+    assert views == ["main", "window"]
+    # Повторный заказ того же ракурса ничего не добавляет.
+    await order({"room_key": room, "view": "window"})
+    async for db in get_session():
+        n = len((await db.execute(select(DesignRender))).scalars().all())
+        assert n == 2
+
+    # Выключатель в админке.
+    a = (await client.get("/api/v1/admin/ai", headers=admin)).json()["settings"]
+    r = await client.put(
+        "/api/v1/admin/ai", json={**a, "extra_views": False}, headers={**admin, **idem()}
+    )
+    assert r.status_code == 200
+    assert (await order({"room_key": room, "view": "door"})).status_code == 409
