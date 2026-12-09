@@ -90,9 +90,7 @@ class RepairObject(UUIDPk, Timestamps, SoftDelete, Base):
         JSONB,
         nullable=False,
         default=lambda: ["design", "materials", "nadzor", "inspector", "movein"],
-        server_default=text(
-            '\'["design", "materials", "nadzor", "inspector", "movein"]\'::jsonb'
-        ),
+        server_default=text('\'["design", "materials", "nadzor", "inspector", "movein"]\'::jsonb'),
     )
     # Готовый набор по роли: customer | designer | builder | realtor | custom.
     modules_preset: Mapped[str] = mapped_column(
