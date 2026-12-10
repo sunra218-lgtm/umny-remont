@@ -192,3 +192,20 @@ async def test_receipts_off_and_clear_password(
     ).json()
     assert out["test_password_set"] is False and out["active"] == "server"
     await client.put(ADMIN_URL, json={**base, "on": False}, headers={**admin, **idem()})
+
+
+def test_bank_certificate_is_trusted() -> None:
+    """Сайты Т-Банка подписаны корневым сертификатом Минцифры — он должен быть в доверенных."""
+    import hashlib
+    import ssl
+
+    from app.modules.payments.tbank import RU_ROOT_CA, ssl_context
+
+    der = ssl.PEM_cert_to_DER_cert(RU_ROOT_CA.read_text())
+    assert hashlib.sha256(der).hexdigest().upper() == (
+        "D26D2D0231B7C39F92CC738512BA54103519E4405D68B5BD703E9788CA8ECF31"
+    )
+    names = [
+        dict(x[0] for x in c["subject"]).get("commonName") for c in ssl_context().get_ca_certs()
+    ]
+    assert "Russian Trusted Root CA" in names

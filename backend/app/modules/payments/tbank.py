@@ -28,11 +28,16 @@ import hashlib
 import hmac
 import json
 import logging
+import os
+import ssl
 import uuid
 from collections.abc import Mapping
 from datetime import timedelta
+from functools import cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import certifi
 import httpx
 
 from app.core.config import get_settings
@@ -71,6 +76,20 @@ FAIL_REASON = {
     "CANCELED": "Оплата отменена",
     "REVERSED": "Оплата отменена",
 }
+
+
+# Сайты Т-Банка (securepay.tinkoff.ru, securepay.tbank.ru) подписаны российским корневым
+# сертификатом Минцифры, которого нет в обычных наборах (certifi, Debian). Без него запросы
+# к банку падают с «certificate verify failed». Файл сверен с отпечатком SHA-256
+# D26D2D02…8ECF31, опубликованным Минцифры (gu-st.ru) и Сбером.
+RU_ROOT_CA = Path(__file__).with_name("certs") / "russian_trusted_root_ca.pem"
+
+
+@cache
+def ssl_context() -> ssl.SSLContext:
+    ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or certifi.where())
+    ctx.load_verify_locations(cafile=str(RU_ROOT_CA))
+    return ctx
 
 
 def make_token(params: Mapping[str, Any], password: str) -> str:
@@ -138,7 +157,7 @@ class TBankGateway:
         s = get_settings()
         try:
             async with httpx.AsyncClient(
-                timeout=s.tbank_timeout_s, transport=self._transport
+                timeout=s.tbank_timeout_s, transport=self._transport, verify=ssl_context()
             ) as client:
                 resp = await client.post(f"{base.rstrip('/')}/{method}", json=body)
             data: dict[str, Any] = resp.json()
@@ -147,7 +166,8 @@ class TBankGateway:
             raise TBankError("network", "Банк не ответил") from exc
         if not data.get("Success"):
             code = str(data.get("ErrorCode", "unknown"))
-            text = str(data.get("Message") or data.get("Details") or "Ошибка банка")
+            # Message у банка общий («Неверные параметры.»), суть — в Details.
+            text = str(data.get("Details") or data.get("Message") or "Ошибка банка")
             log.warning("tbank %s: ошибка %s %s", method, code, text)
             raise TBankError(code, text)
         return data
@@ -269,6 +289,21 @@ class TBankGateway:
         """Статус оплаты услуги в банке — на случай, если уведомление не дошло."""
         data = await self._call(*self._charge(), "GetState", PaymentId=bank_payment_id)
         return str(data.get("Status", ""))
+
+    async def check_keys(self) -> None:
+        """Проверка ключей: счёт на 1 ₽ и сразу отмена. GetState для этого не годится — по
+        чужому номеру банк отвечает «не найдено» и с неверным паролем."""
+        data = await self._call(
+            *self._charge(),
+            "Init",
+            Amount=100,
+            OrderId=f"check{uuid.uuid4().hex[:24]}",
+            Description="Проверка ключей терминала",
+        )
+        try:
+            await self._call(*self._charge(), "Cancel", PaymentId=data["PaymentId"])
+        except TBankError:
+            pass  # неоплаченный счёт банк и так закроет по сроку
 
     async def release(self, payment: "Payment", recipients: list[Recipient]) -> BankEvent | None:
         bank = _bank(payment)
