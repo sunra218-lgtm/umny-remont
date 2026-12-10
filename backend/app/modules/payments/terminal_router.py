@@ -102,8 +102,7 @@ async def put_terminal(
     summary="Проверить ключи терминала",
 )
 async def check_terminal(mode: T.Mode, current: PlatformAdmin, db: DbSession) -> CheckOut:
-    """Запрос статуса несуществующей оплаты: банк проверяет подпись раньше, чем ищет оплату.
-    Неверные ключи — ошибка про токен или терминал; верные — «оплата не найдена»."""
+    """Счёт на 1 ₽ и сразу отмена: банк проверяет пару терминал/пароль. Деньги не списываются."""
     from app.modules.payments.tbank import TBankError, TBankGateway
 
     loaded = await T.load(db)
@@ -113,16 +112,15 @@ async def check_terminal(mode: T.Mode, current: PlatformAdmin, db: DbSession) ->
         return CheckOut(ok=False, text="Сначала введите терминал и пароль и сохраните.")
     bank = TBankGateway(T._transport, terminal=T.Terminal(mode, key, password))
     try:
-        await bank.get_state("1")
+        await bank.check_keys()
     except TBankError as exc:
         if exc.code == "network":
             return CheckOut(ok=False, text="Банк не ответил. Попробуйте через минуту.")
-        lowered = exc.message.lower()
-        if any(w in lowered for w in ("токен", "token", "терминал", "terminal", "пароль")):
+        if exc.code in ("204", "501", "202"):
             return CheckOut(
                 ok=False,
                 text=f"Банк не принял ключи: {exc.message} (код {exc.code}). "
                 "Проверьте терминал и пароль в личном кабинете.",
             )
-        return CheckOut(ok=True, text=f"Ключи приняты. Ответ банка: {exc.message}")
+        return CheckOut(ok=False, text=f"Банк ответил ошибкой: {exc.message} (код {exc.code}).")
     return CheckOut(ok=True, text="Ключи приняты, банк отвечает.")
