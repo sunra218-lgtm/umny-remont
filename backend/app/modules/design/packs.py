@@ -116,7 +116,8 @@ async def _vat(db: AsyncSession) -> float:
 async def buy_pack(
     object_id: uuid.UUID, key: str, current: Auth, request: Request, db: DbSession
 ) -> ChargeLink:
-    from app.modules.payments.bank import ChargeItem, get_bank
+    from app.modules.payments import terminal as pay_terminal
+    from app.modules.payments.bank import ChargeItem
 
     access = await load_object(db, current, object_id, lock=True)
     if not access.is_customer:
@@ -186,12 +187,14 @@ async def buy_pack(
     )
     from app.modules.nadzor.router import CHARGE_TTL
 
-    result = await get_bank().create_charge(
+    bank = await pay_terminal.charge_bank(db)
+    result = await bank.create_charge(
         charge.id,
         amount,
         charge.purpose,
         ChargeItem(name, amount, await _vat(db), current.user.phone),
     )
+    charge.bank_payload = {**(charge.bank_payload or {}), **pay_terminal.charge_meta(bank)}
     charge.bank_op_id = result.bank_op_id
     charge.pay_url = result.pay_url
     charge.expires_at = min(result.expires_at, utcnow() + CHARGE_TTL)

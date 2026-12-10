@@ -46,7 +46,7 @@ export type Tariffs = { countries: Country[]; default_country: string };
 type Quote = { currency: string; months: number; once_minor: number; total_minor: number; installment_minor: number; visits: number; discount_pct: string; full_once_minor: number };
 export type Charge = {
   id: string;
-  kind: "supervision" | "crm" | "visits";
+  kind: "supervision" | "crm" | "visits" | "design";
   status: "pending" | "paid" | "failed" | "refunded";
   amount_minor: number;
   currency: string;
@@ -57,6 +57,10 @@ export type Charge = {
   created_at: string;
   object_id: string | null;
   org_id: string | null;
+  /** fake — имитация банка (тестовая страница), tbank — Т-Банк. */
+  gateway: string;
+  /** Счёт через тестовый терминал Т-Банка: деньги не списываются. */
+  test_mode: boolean;
 };
 type Plan = {
   tariff: TariffCode;

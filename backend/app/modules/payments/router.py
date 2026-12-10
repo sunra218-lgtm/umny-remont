@@ -19,7 +19,7 @@ from app.models import Act, Payment, Stage
 from app.models.enums import ObjectStatus, PaymentStatus, PaymentType, StageStatus
 from app.modules.contracts import router as contracts
 from app.modules.nadzor.router import apply_charge_event
-from app.modules.payments import service
+from app.modules.payments import service, terminal
 from app.modules.payments.bank import BankEvent, get_bank
 
 router = APIRouter(tags=["payments"])
@@ -209,7 +209,10 @@ async def fake_pay(
 @router.post("/webhooks/bank", summary="Уведомление банка об операции", response_model=None)
 async def bank_webhook(request: Request, db: DbSession) -> Response | dict[str, bool]:
     body = await request.body()
-    parsed = get_bank().parse_webhook(body, request.headers)
+    # Сначала — терминал оплаты услуг из админки («Оплата»), потом банк из настроек сервера.
+    parsed = await terminal.parse_webhook(db, body) or get_bank().parse_webhook(
+        body, request.headers
+    )
     if parsed is None:
         raise Problem(401, "bad-signature", "Подпись уведомления не прошла")
     ok = True

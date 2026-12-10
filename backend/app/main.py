@@ -46,6 +46,7 @@ from app.modules.objects.router import router as objects_router
 from app.modules.orgs.router import router as orgs_router
 from app.modules.partners.router import router as partners_router
 from app.modules.payments.router import router as payments_router
+from app.modules.payments.terminal_router import router as payment_terminal_router
 from app.modules.procurement.router import router as procurement_router
 from app.modules.purchases.router import router as purchases_router
 from app.modules.services.router import router as services_router
@@ -118,6 +119,7 @@ def create_app() -> FastAPI:
     api.include_router(curator_router)
     api.include_router(inspections_router)
     api.include_router(payments_router)
+    api.include_router(payment_terminal_router)
     api.include_router(contracts_router)
     api.include_router(acts_router)
     api.include_router(disputes_router)

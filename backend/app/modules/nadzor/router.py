@@ -48,6 +48,7 @@ from app.modules.nadzor import tariffs as T
 from app.modules.notifications import service as notes
 from app.modules.objects.modules import sync_work_model
 from app.modules.partners import service as partners
+from app.modules.payments import terminal as pay_terminal
 from app.modules.payments.bank import BankEvent, ChargeItem, get_bank
 
 router = APIRouter(tags=["nadzor"])
@@ -157,6 +158,10 @@ class ChargeOut(BaseModel):
     created_at: datetime
     object_id: uuid.UUID | None
     org_id: uuid.UUID | None
+    # Кто выставил счёт: fake — имитация (тестовая страница оплаты), tbank — Т-Банк.
+    gateway: str = "fake"
+    # Счёт через тестовый терминал Т-Банка: деньги не списываются.
+    test_mode: bool = False
 
 
 class StageSignal(BaseModel):
@@ -453,6 +458,8 @@ def charge_out(c: PlatformCharge) -> ChargeOut:
         created_at=c.created_at,
         object_id=c.object_id,
         org_id=c.org_id,
+        gateway=str((c.bank_payload or {}).get("gateway") or get_bank().name),
+        test_mode=(c.bank_payload or {}).get("mode") == "test",
     )
 
 
@@ -784,12 +791,14 @@ async def _open_charge(
     )
     db.add(charge)
     await db.flush()
-    result = await get_bank().create_charge(
+    bank = await pay_terminal.charge_bank(db)
+    result = await bank.create_charge(
         charge.id,
         amount_minor,
         purpose,
         ChargeItem(item_name, amount_minor, vat_pct, payer.phone),
     )
+    charge.bank_payload = {**(charge.bank_payload or {}), **pay_terminal.charge_meta(bank)}
     charge.bank_op_id = result.bank_op_id
     charge.pay_url = result.pay_url
     charge.expires_at = min(result.expires_at, utcnow() + CHARGE_TTL)
@@ -817,7 +826,7 @@ async def pay_supervision(
     left = plan.total_minor - plan.paid_minor
     if left <= 0:
         raise Problem(409, "plan-paid", "Надзор оплачен полностью")
-    if plan.currency != "RUB" and get_bank().name == "tbank":
+    if plan.currency != "RUB" and (await pay_terminal.charge_bank(db)).name == "tbank":
         raise Problem(
             409,
             "currency-not-supported",
@@ -879,7 +888,7 @@ async def pay_visits(
     plan = await _plan(db, object_id, lock=True)
     if plan is None or plan.status not in ("active", "paid"):
         raise Problem(409, "supervision-not-paid", "Сначала оплатите тариф")
-    if plan.currency != "RUB" and get_bank().name == "tbank":
+    if plan.currency != "RUB" and (await pay_terminal.charge_bank(db)).name == "tbank":
         raise Problem(409, "currency-not-supported", "Оплата в этой валюте пока не подключена")
     cfg = await T.load_config(db)
     country = cfg.countries.get(plan.country)
@@ -1159,7 +1168,7 @@ async def pay_crm(org_id: uuid.UUID, current: Auth, request: Request, db: DbSess
     ).scalar_one_or_none()
     if sub is None:
         raise Problem(409, "no-subscription", "Сначала выберите тариф CRM")
-    if sub.currency != "RUB" and get_bank().name == "tbank":
+    if sub.currency != "RUB" and (await pay_terminal.charge_bank(db)).name == "tbank":
         raise Problem(409, "currency-not-supported", "Оплата в этой валюте пока не подключена")
     paid = int(
         await db.scalar(
@@ -1320,6 +1329,34 @@ async def get_charge(charge_id: uuid.UUID, current: Auth, db: DbSession) -> Char
 
 
 @router.post(
+    "/charges/{charge_id}/check",
+    response_model=ChargeOut,
+    summary="Проверить оплату услуги в банке",
+)
+async def check_charge(charge_id: uuid.UUID, current: Auth, db: DbSession) -> ChargeOut:
+    """Человек вернулся из банка, а уведомление ещё не пришло (или не дошло): спрашиваем
+    статус у Т-Банка сами. Итог тот же, что от уведомления, повтор ничего не меняет."""
+    from app.modules.payments.tbank import TBankError, pay_event
+
+    charge = await _charge_access(db, current, charge_id)
+    meta = charge.bank_payload or {}
+    if charge.status != "pending" or not charge.bank_op_id:
+        return charge_out(charge)
+    bank = await pay_terminal.gateway_for_check(db, meta.get("terminal"))
+    if bank is None:
+        return charge_out(charge)
+    try:
+        status = await bank.get_state(charge.bank_op_id)
+    except TBankError:
+        return charge_out(charge)
+    event = pay_event(charge.id, charge.bank_op_id, status, {})
+    if event is not None:
+        charge = await apply_charge_event(db, event) or charge
+        await db.commit()
+    return charge_out(charge)
+
+
+@router.post(
     "/fake-bank/charges/{charge_id}/pay",
     response_model=ChargeOut,
     summary="Тестовая оплата услуги (только имитация банка)",
@@ -1327,9 +1364,9 @@ async def get_charge(charge_id: uuid.UUID, current: Auth, db: DbSession) -> Char
 async def fake_pay_charge(
     charge_id: uuid.UUID, body: FakePayIn, current: Auth, db: DbSession
 ) -> ChargeOut:
-    if get_bank().name != "fake":
-        raise Problem(404, "not-found", "Не найдено")
     charge = await _charge_access(db, current, charge_id)
+    if (charge.bank_payload or {}).get("gateway", get_bank().name) != "fake":
+        raise Problem(404, "not-found", "Не найдено")
     if charge.payer_id != current.id:
         raise Problem(403, "forbidden", "Оплачивает тот, кто выставил счёт")
     event = BankEvent(
