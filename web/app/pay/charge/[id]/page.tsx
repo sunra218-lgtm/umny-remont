@@ -11,13 +11,17 @@ import { ErrorNote, Loading, Shell } from "../../../components";
 import { LangSwitch, type Charge } from "../../../nadzor";
 
 function backUrl(c: Charge): string {
+  if (c.kind === "design" && c.object_id) return `/objects/${c.object_id}/design`;
+  if (c.kind === "visits" && c.object_id) return `/objects/${c.object_id}#services`;
   if (c.kind === "supervision" && c.object_id) return `/objects/${c.object_id}#supervision`;
   return "/cabinet#crm";
 }
 
 /**
- * Оплата услуги платформы (надзор, подписка CRM). Сюда человек возвращается из банка
- * (?result=success|fail); без параметра — тестовая страница, пока банк не подключён.
+ * Оплата услуги платформы (тариф, выезды, пакет дизайна, подписка CRM). Сюда человек
+ * возвращается из Т-Банка (?result=success|fail): если уведомление банка ещё не пришло,
+ * страница сама спрашивает статус оплаты. Без параметра — тестовая страница имитации банка
+ * или ссылка на оплату в Т-Банке.
  */
 export default function ChargePayPage() {
   const { id } = useParams<{ id: string }>();
@@ -34,13 +38,19 @@ export default function ChargePayPage() {
   }, [me, id]);
 
   const waiting = result !== null && charge?.status === "pending";
+  const gateway = charge?.gateway;
   useEffect(() => {
     if (!waiting) return;
     let tries = 0;
     const timer = setInterval(() => {
       tries += 1;
       if (tries > 40) return clearInterval(timer);
-      api<Charge>(`/charges/${id}`)
+      // Счёт Т-Банка: спрашиваем статус у банка (на случай, если уведомление не дошло).
+      const ask =
+        gateway === "tbank"
+          ? api<Charge>(`/charges/${id}/check`, { method: "POST" })
+          : api<Charge>(`/charges/${id}`);
+      ask
         .then((c) => {
           if (c.status !== "pending") {
             clearInterval(timer);
@@ -50,7 +60,7 @@ export default function ChargePayPage() {
         .catch(() => undefined);
     }, 3000);
     return () => clearInterval(timer);
-  }, [waiting, id, router]);
+  }, [waiting, id, router, gateway]);
 
   async function pay(success: boolean) {
     setBusy(true);
@@ -71,7 +81,8 @@ export default function ChargePayPage() {
         <h1>{t(lang, "pay.title")}</h1>
         <LangSwitch lang={lang} setLang={setLang} />
       </div>
-      {result === null && <p className="devnote">{t(lang, "pay.test")}</p>}
+      {result === null && charge?.gateway !== "tbank" && <p className="devnote">{t(lang, "pay.test")}</p>}
+      {charge?.test_mode && <p className="devnote">{t(lang, "pay.tbank_test")}</p>}
       {!charge ? (
         error ? <ErrorNote text={error} /> : <Loading />
       ) : (
@@ -84,6 +95,12 @@ export default function ChargePayPage() {
             <p>
               {result === "fail" ? t(lang, "pay.fail") : t(lang, "pay.wait")} <a href={backUrl(charge)}>{t(lang, "pay.back")}</a>
             </p>
+          ) : charge.status === "pending" && charge.gateway === "tbank" ? (
+            charge.pay_url && (
+              <a className="button primary" href={charge.pay_url}>
+                {t(lang, "pay.go")}
+              </a>
+            )
           ) : charge.status === "pending" ? (
             <div className="row">
               <button className="primary" disabled={busy} onClick={() => void pay(true)}>

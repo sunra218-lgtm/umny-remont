@@ -49,6 +49,7 @@ from app.modules.payments.bank import (
 
 if TYPE_CHECKING:
     from app.models import Payment
+    from app.modules.payments.terminal import Terminal, TerminalSettings
 
 log = logging.getLogger(__name__)
 
@@ -112,8 +113,17 @@ class TBankError(Exception):
 class TBankGateway:
     name = "tbank"
 
-    def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        transport: httpx.AsyncBaseTransport | None = None,
+        terminal: "Terminal | None" = None,
+        receipt: "TerminalSettings | None" = None,
+    ) -> None:
+        """terminal и receipt — терминал оплаты услуг из админки («Оплата»); без них
+        оплата услуг идёт через терминал из .env сервера."""
         self._transport = transport
+        self.terminal = terminal
+        self._receipt = receipt
 
     # --- HTTP -------------------------------------------------------------------------------
 
@@ -154,6 +164,8 @@ class TBankGateway:
 
     def _charge(self) -> tuple[str, str, str]:
         s = get_settings()
+        if self.terminal is not None:
+            return s.tbank_api_url, self.terminal.key, self.terminal.password
         if s.tbank_charge_terminal_key and s.tbank_charge_password:
             return s.tbank_api_url, s.tbank_charge_terminal_key, s.tbank_charge_password
         return self._acq()
@@ -199,24 +211,7 @@ class TBankGateway:
         s = get_settings()
         expires = utcnow() + timedelta(seconds=s.bank_hold_ttl_s)
         site = s.public_base_url.rstrip("/")
-        receipt = None
-        if s.tbank_receipt_taxation:
-            receipt = {
-                "Taxation": s.tbank_receipt_taxation,
-                "Items": [
-                    {
-                        "Name": item.name[:128],
-                        "Price": amount_minor,
-                        "Quantity": 1,
-                        "Amount": amount_minor,
-                        "Tax": vat_code(item.vat_pct),
-                        "PaymentMethod": "full_payment",
-                        "PaymentObject": "service",
-                    }
-                ],
-            }
-            if item.customer_phone:
-                receipt["Phone"] = item.customer_phone
+        receipt = self._build_receipt(amount_minor, item)
         try:
             data = await self._call(
                 *self._charge(),
@@ -240,6 +235,40 @@ class TBankGateway:
             pay_url=str(data["PaymentURL"]),
             expires_at=expires,
         )
+
+    def _build_receipt(self, amount_minor: int, item: ChargeItem) -> dict[str, Any] | None:
+        """Чек 54-ФЗ: банк передаёт его в онлайн-кассу и шлёт покупателю по СМС или почте."""
+        s = get_settings()
+        if self.terminal is not None:
+            cfg = self._receipt
+            if cfg is None or not cfg.receipts:
+                return None
+            taxation, tax, ffd = cfg.taxation, cfg.vat, cfg.ffd
+        elif s.tbank_receipt_taxation:
+            taxation, tax, ffd = s.tbank_receipt_taxation, vat_code(item.vat_pct), "1.05"
+        else:
+            return None
+        line: dict[str, Any] = {
+            "Name": item.name[:128],
+            "Price": amount_minor,
+            "Quantity": 1,
+            "Amount": amount_minor,
+            "Tax": tax,
+            "PaymentMethod": "full_payment",
+            "PaymentObject": "service",
+        }
+        receipt: dict[str, Any] = {"Taxation": taxation, "Items": [line]}
+        if ffd == "1.2":
+            receipt["FfdVersion"] = "1.2"
+            line["MeasurementUnit"] = "шт"
+        if item.customer_phone:
+            receipt["Phone"] = item.customer_phone
+        return receipt
+
+    async def get_state(self, bank_payment_id: str) -> str:
+        """Статус оплаты услуги в банке — на случай, если уведомление не дошло."""
+        data = await self._call(*self._charge(), "GetState", PaymentId=bank_payment_id)
+        return str(data.get("Status", ""))
 
     async def release(self, payment: "Payment", recipients: list[Recipient]) -> BankEvent | None:
         bank = _bank(payment)
@@ -318,64 +347,78 @@ class TBankGateway:
     # --- Уведомления ------------------------------------------------------------------------
 
     def parse_webhook(self, body: bytes, headers: Mapping[str, str]) -> WebhookResult | None:
-        try:
-            data = json.loads(body)
-        except ValueError:
-            return None
-        if not isinstance(data, dict):
-            return None
         s = get_settings()
-        terminal = data.get("TerminalKey")
-        if terminal and terminal == s.tbank_terminal_key:
-            password, kind = s.tbank_password, "pay"
-        elif terminal and terminal == s.tbank_charge_terminal_key:
-            password, kind = s.tbank_charge_password, "pay"
-        elif terminal and terminal == s.tbank_payout_terminal_key:
-            password, kind = s.tbank_payout_password, "payout"
-        else:
-            return None
-        token = str(data.get("Token", ""))
-        if not password or not hmac.compare_digest(token, make_token(data, password)):
-            return None
-        status = str(data.get("Status", ""))
-        pid = payment_id_from(str(data.get("OrderId", "")))
-        if pid is None:
-            return WebhookResult(None)
-        bank_id = str(data.get("PaymentId", ""))
-        event_id = f"tbank-{kind}-{bank_id}-{status}"
-        if kind == "pay":
-            mapped = PAY_STATUS.get(status)
-            if mapped is None:
-                return WebhookResult(None)  # промежуточный статус (NEW, AUTHORIZED и т. п.)
-            store: dict[str, Any] = {"payment_id": bank_id}
-            deal = data.get("SpAccumulationId") or data.get("DealId")
-            if deal:
-                store["deal_id"] = str(deal)
-            return WebhookResult(
-                BankEvent(
-                    event_id,
-                    pid,
-                    mapped,
-                    bank_op_id=bank_id,
-                    payload={"reason": FAIL_REASON.get(status), "bank_status": status},
-                    store=store,
-                )
-            )
-        order = str(data.get("OrderId", ""))
-        if status == "REJECTED":
-            return WebhookResult(
-                BankEvent(
-                    event_id,
-                    pid,
-                    "failed",
-                    payload={"reason": "Банк отклонил выплату", "bank_status": status},
-                )
-            )
-        if status == "COMPLETED" and order.endswith("f"):
-            return WebhookResult(
-                BankEvent(event_id, pid, "released", bank_op_id=f"payout-{bank_id}")
-            )
+        terminals: dict[str, tuple[str, str]] = {}
+        for key, password, kind in (
+            (s.tbank_payout_terminal_key, s.tbank_payout_password, "payout"),
+            (s.tbank_charge_terminal_key, s.tbank_charge_password, "pay"),
+            (s.tbank_terminal_key, s.tbank_password, "pay"),
+        ):
+            if key and password:
+                terminals[key] = (password, kind)
+        return parse_notification(body, terminals)
+
+
+def pay_event(
+    pid: uuid.UUID, bank_id: str, status: str, data: Mapping[str, Any]
+) -> BankEvent | None:
+    """Статус операции оплаты → событие платформы. None — промежуточный статус."""
+    mapped = PAY_STATUS.get(status)
+    if mapped is None:
+        return None  # NEW, FORM_SHOWED, AUTHORIZED и т. п.
+    store: dict[str, Any] = {"payment_id": bank_id}
+    deal = data.get("SpAccumulationId") or data.get("DealId")
+    if deal:
+        store["deal_id"] = str(deal)
+    return BankEvent(
+        f"tbank-pay-{bank_id}-{status}",
+        pid,
+        mapped,
+        bank_op_id=bank_id,
+        payload={"reason": FAIL_REASON.get(status), "bank_status": status},
+        store=store,
+    )
+
+
+def parse_notification(
+    body: bytes, terminals: Mapping[str, tuple[str, str]]
+) -> WebhookResult | None:
+    """Уведомление Т-Банка. terminals: ключ терминала → (пароль, pay|payout).
+    None — терминал чужой или подпись не прошла."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    found = terminals.get(str(data.get("TerminalKey") or ""))
+    if found is None:
+        return None
+    password, kind = found
+    token = str(data.get("Token", ""))
+    if not password or not hmac.compare_digest(token, make_token(data, password)):
+        return None
+    status = str(data.get("Status", ""))
+    pid = payment_id_from(str(data.get("OrderId", "")))
+    if pid is None:
         return WebhookResult(None)
+    bank_id = str(data.get("PaymentId", ""))
+    event_id = f"tbank-{kind}-{bank_id}-{status}"
+    if kind == "pay":
+        return WebhookResult(pay_event(pid, bank_id, status, data))
+    order = str(data.get("OrderId", ""))
+    if status == "REJECTED":
+        return WebhookResult(
+            BankEvent(
+                event_id,
+                pid,
+                "failed",
+                payload={"reason": "Банк отклонил выплату", "bank_status": status},
+            )
+        )
+    if status == "COMPLETED" and order.endswith("f"):
+        return WebhookResult(BankEvent(event_id, pid, "released", bank_op_id=f"payout-{bank_id}"))
+    return WebhookResult(None)
 
 
 def vat_code(pct: float) -> str:

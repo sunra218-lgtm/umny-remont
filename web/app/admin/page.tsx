@@ -20,9 +20,10 @@ import { FactoryTab } from "./factory-tab";
 import { MoveinTab } from "./movein-tab";
 import { NadzorTab } from "./nadzor-tab";
 import { PartnersTab } from "./partners-tab";
+import { PaymentsTab } from "./payments-tab";
 import { PurchasesSettingsCard } from "./purchases-settings";
 
-type Tab = "pilot" | "functions" | "design" | "movein" | "nadzor" | "partners" | "brand" | "ai" | "helper" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "functions" | "payments" | "design" | "movein" | "nadzor" | "partners" | "brand" | "ai" | "helper" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -37,6 +38,7 @@ export default function AdminPage() {
           [
             ["pilot", "Пилот"],
             ["functions", "Функции"],
+            ["payments", "Оплата"],
             ["design", "Дизайн и контент"],
             ["movein", "Заезжай и живи"],
             ["nadzor", "Надзор и CRM"],
@@ -61,6 +63,7 @@ export default function AdminPage() {
       </div>
       {tab === "pilot" && <PilotTab />}
       {tab === "functions" && <FunctionsTab />}
+      {tab === "payments" && <PaymentsTab />}
       {tab === "design" && <DesignContentTab />}
       {tab === "movein" && <MoveinTab />}
       {tab === "nadzor" && <NadzorTab />}
