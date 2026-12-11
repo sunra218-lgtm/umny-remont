@@ -46,7 +46,7 @@ export type Tariffs = { countries: Country[]; default_country: string };
 type Quote = { currency: string; months: number; once_minor: number; total_minor: number; installment_minor: number; visits: number; discount_pct: string; full_once_minor: number };
 export type Charge = {
   id: string;
-  kind: "supervision" | "crm" | "visits" | "design";
+  kind: "supervision" | "crm" | "visits" | "design" | "test";
   status: "pending" | "paid" | "failed" | "refunded";
   amount_minor: number;
   currency: string;

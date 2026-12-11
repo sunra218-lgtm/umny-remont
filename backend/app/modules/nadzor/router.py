@@ -402,7 +402,7 @@ async def admin_overview(current: PlatformAdmin, db: DbSession) -> AdminOverview
         for cur, total in (
             await db.execute(
                 select(PlatformCharge.currency, func.sum(PlatformCharge.amount_minor))
-                .where(PlatformCharge.status == "paid")
+                .where(PlatformCharge.status == "paid", PlatformCharge.kind != "test")
                 .group_by(PlatformCharge.currency)
             )
         ).all()
@@ -1277,7 +1277,8 @@ async def apply_charge_event(db: DbSession, event: BankEvent) -> PlatformCharge 
                 url=notes.url("/cabinet#crm"),
             )
         # Партнёрская программа: процент тому, кто привёл клиента (только с услуг платформы).
-        await partners.accrue(db, charge)
+        if charge.kind != "test":  # проверочный платёж администратора
+            await partners.accrue(db, charge)
         audit(
             db,
             entity_type="platform_charge",
@@ -1295,7 +1296,8 @@ async def apply_charge_event(db: DbSession, event: BankEvent) -> PlatformCharge 
             await design_packs.on_charge(db, charge, "failed")
     elif event.status == "refunded" and charge.status == "paid":
         charge.status = "refunded"
-        await partners.reverse(db, charge, "Клиенту вернули оплату")
+        if charge.kind != "test":
+            await partners.reverse(db, charge, "Клиенту вернули оплату")
         if charge.kind == "design":
             from app.modules.design import packs as design_packs
 

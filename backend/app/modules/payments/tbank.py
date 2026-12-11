@@ -290,6 +290,13 @@ class TBankGateway:
         data = await self._call(*self._charge(), "GetState", PaymentId=bank_payment_id)
         return str(data.get("Status", ""))
 
+    async def cancel(self, bank_payment_id: str, amount_minor: int) -> str:
+        """Отмена или возврат оплаты услуги (проверочный платёж). Возвращает статус банка."""
+        data = await self._call(
+            *self._charge(), "Cancel", PaymentId=bank_payment_id, Amount=amount_minor
+        )
+        return str(data.get("Status", ""))
+
     async def check_keys(self, phone: str | None = None) -> None:
         """Проверка ключей: счёт на 1 ₽ и сразу отмена. GetState для этого не годится — по
         чужому номеру банк отвечает «не найдено» и с неверным паролем. Если включены чеки,

@@ -11,6 +11,7 @@ import { ErrorNote, Loading, Shell } from "../../../components";
 import { LangSwitch, type Charge } from "../../../nadzor";
 
 function backUrl(c: Charge): string {
+  if (c.kind === "test") return "/admin";
   if (c.kind === "design" && c.object_id) return `/objects/${c.object_id}/design`;
   if (c.kind === "visits" && c.object_id) return `/objects/${c.object_id}#services`;
   if (c.kind === "supervision" && c.object_id) return `/objects/${c.object_id}#supervision`;
