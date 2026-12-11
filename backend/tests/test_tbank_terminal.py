@@ -52,6 +52,8 @@ class Bank:
                     200, json={"Success": False, "ErrorCode": "7", "Message": "Платёж не найден"}
                 )
             return httpx.Response(200, json={"Success": True, "Status": self.state})
+        if method == "Cancel":
+            return httpx.Response(200, json={"Success": True, "Status": "REFUNDED"})
         return httpx.Response(200, json={"Success": True})
 
 
@@ -209,3 +211,40 @@ def test_bank_certificate_is_trusted() -> None:
         dict(x[0] for x in c["subject"]).get("commonName") for c in ssl_context().get_ca_certs()
     ]
     assert "Russian Trusted Root CA" in names
+
+
+async def test_admin_test_payment(client: AsyncClient, admin: dict[str, str], bank: Bank) -> None:
+    """Проверочный платёж на 10 ₽: оплата, чек, возврат; в выручку не попадает."""
+    base = {"on": True, "mode": "test", "test_terminal": KEY, "receipts": True, "ffd": "1.05"}
+    await client.put(
+        ADMIN_URL, json={**base, "test_password": PASSWORD}, headers={**admin, **idem()}
+    )
+    r = await client.post(
+        "/api/v1/admin/payments/test", json={"amount_rub": 10}, headers={**admin, **idem()}
+    )
+    assert r.status_code == 201, r.text
+    pay = r.json()
+    assert pay["amount_minor"] == 1000 and pay["gateway"] == "tbank" and pay["test_mode"]
+    init = bank.calls[-1][1]
+    assert init["Amount"] == 1000 and init["Receipt"]["Items"][0]["Tax"] == "none"
+    assert "FfdVersion" not in init["Receipt"]
+
+    params = {
+        "TerminalKey": KEY,
+        "OrderId": pay["id"].replace("-", ""),
+        "Success": True,
+        "Status": "CONFIRMED",
+        "PaymentId": int(pay["pay_url"].rsplit("/", 1)[-1]),
+        "Amount": 1000,
+    }
+    ok = await client.post(HOOK, content=json.dumps(notification(params, PASSWORD)).encode())
+    assert ok.text == "OK"
+    listed = (await client.get("/api/v1/admin/payments/test", headers=admin)).json()
+    assert listed[0]["status"] == "paid"
+
+    r = await client.post(
+        f"/api/v1/admin/payments/test/{pay['id']}/refund", headers={**admin, **idem()}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "refunded" and bank.calls[-1][0] == "Cancel"
+    await client.put(ADMIN_URL, json={**base, "on": False}, headers={**admin, **idem()})

@@ -29,6 +29,117 @@ type Out = {
 
 type Check = { ok: boolean; text: string };
 
+type TestPay = {
+  id: string;
+  amount_minor: number;
+  status: "pending" | "paid" | "failed" | "refunded";
+  pay_url: string | null;
+  gateway: string;
+  test_mode: boolean;
+  created_at: string;
+  paid_at: string | null;
+};
+
+const TEST_STATUS: Record<TestPay["status"], string> = {
+  pending: "ждёт оплаты",
+  paid: "оплачен",
+  failed: "не оплачен",
+  refunded: "деньги возвращены",
+};
+
+/** Проверочный платёж: небольшая сумма своей картой, чтобы проверить оплату и чек. */
+function TestPayment() {
+  const [amount, setAmount] = useState("10");
+  const [list, setList] = useState<TestPay[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () =>
+    api<TestPay[]>("/admin/payments/test")
+      .then(setList)
+      .catch((err) => setError(errorText(err)));
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      const c = await api<TestPay>("/admin/payments/test", { method: "POST", body: { amount_rub: Number(amount) || 10 } });
+      if (c.pay_url) window.location.href = c.pay_url;
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  async function refund(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api<TestPay>(`/admin/payments/test/${id}/refund`, { method: "POST" });
+      await load();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h3 style={{ marginTop: 0 }}>Проверочный платёж</h3>
+      <p className="muted small">
+        Счёт на небольшую сумму, чтобы оплатить своей картой и проверить, что деньги и чек проходят. Идёт через тот терминал и
+        режим, что выбраны выше. В выручку и партнёрские начисления не попадает. После оплаты деньги можно вернуть кнопкой
+        «Вернуть».
+      </p>
+      <div className="row">
+        <label style={{ margin: 0 }}>
+          Сумма, ₽
+          <input
+            type="number"
+            min={1}
+            max={1000}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            style={{ width: 120 }}
+          />
+        </label>
+        <button type="button" className="primary" disabled={busy} onClick={() => void create()}>
+          Оплатить {Number(amount) || 10} ₽
+        </button>
+      </div>
+      <ErrorNote text={error} />
+      {list && list.length > 0 && (
+        <table className="small" style={{ marginTop: 12 }}>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.id}>
+                <td>{new Date(p.created_at).toLocaleString("ru-RU")}</td>
+                <td>{p.amount_minor / 100} ₽</td>
+                <td>
+                  {p.gateway === "tbank" ? (p.test_mode ? "Т-Банк, тест" : "Т-Банк, боевой") : "имитация"}
+                </td>
+                <td>{TEST_STATUS[p.status]}</td>
+                <td>
+                  {p.status === "pending" && p.pay_url && <a href={p.pay_url}>Оплатить</a>}
+                  {p.status === "paid" && (
+                    <button type="button" className="secondary small" disabled={busy} onClick={() => void refund(p.id)}>
+                      Вернуть
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 const TAXATION: [Settings["taxation"], string][] = [
   ["usn_income", "УСН «Доходы»"],
   ["usn_income_outcome", "УСН «Доходы минус расходы»"],
@@ -280,6 +391,8 @@ export function PaymentsTab() {
           </label>
         </section>
       </div>
+
+      <TestPayment />
 
       <section className="card">
         <h3 style={{ marginTop: 0 }}>Что указать в личном кабинете Т-Банка</h3>
