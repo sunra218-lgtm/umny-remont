@@ -290,15 +290,19 @@ class TBankGateway:
         data = await self._call(*self._charge(), "GetState", PaymentId=bank_payment_id)
         return str(data.get("Status", ""))
 
-    async def check_keys(self) -> None:
+    async def check_keys(self, phone: str | None = None) -> None:
         """Проверка ключей: счёт на 1 ₽ и сразу отмена. GetState для этого не годится — по
-        чужому номеру банк отвечает «не найдено» и с неверным паролем."""
+        чужому номеру банк отвечает «не найдено» и с неверным паролем. Если включены чеки,
+        счёт идёт с чеком (касса, подключённая в ЛК, без чека счёт не примет — код 309);
+        чек не пробивается: неоплаченный счёт отменяем."""
+        name = "Проверка ключей терминала"
         data = await self._call(
             *self._charge(),
             "Init",
             Amount=100,
             OrderId=f"check{uuid.uuid4().hex[:24]}",
-            Description="Проверка ключей терминала",
+            Description=name,
+            Receipt=self._build_receipt(100, ChargeItem(name, 100, 0, phone)),
         )
         try:
             await self._call(*self._charge(), "Cancel", PaymentId=data["PaymentId"])

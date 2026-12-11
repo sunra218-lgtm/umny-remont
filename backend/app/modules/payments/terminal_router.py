@@ -110,9 +110,11 @@ async def check_terminal(mode: T.Mode, current: PlatformAdmin, db: DbSession) ->
     password = loaded.test_password if mode == "test" else loaded.live_password
     if not key or not password:
         return CheckOut(ok=False, text="Сначала введите терминал и пароль и сохраните.")
-    bank = TBankGateway(T._transport, terminal=T.Terminal(mode, key, password))
+    bank = TBankGateway(
+        T._transport, terminal=T.Terminal(mode, key, password), receipt=loaded.settings
+    )
     try:
-        await bank.check_keys()
+        await bank.check_keys(current.user.phone)
     except TBankError as exc:
         if exc.code == "network":
             return CheckOut(ok=False, text="Банк не ответил. Попробуйте через минуту.")
@@ -121,6 +123,12 @@ async def check_terminal(mode: T.Mode, current: PlatformAdmin, db: DbSession) ->
                 ok=False,
                 text=f"Банк не принял ключи: {exc.message} (код {exc.code}). "
                 "Проверьте терминал и пароль в личном кабинете.",
+            )
+        if exc.code == "309" and not loaded.settings.receipts:
+            return CheckOut(
+                ok=False,
+                text="Ключи приняты, но в банке подключена онлайн-касса и счёт без чека он не "
+                "принимает. Включите «Передавать чек в онлайн-кассу» ниже и сохраните.",
             )
         return CheckOut(ok=False, text=f"Банк ответил ошибкой: {exc.message} (код {exc.code}).")
     return CheckOut(ok=True, text="Ключи приняты, банк отвечает.")
