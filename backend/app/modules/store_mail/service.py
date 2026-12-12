@@ -184,6 +184,7 @@ async def ensure_seeded(db: AsyncSession) -> None:
                 contact_hint=item["contact_hint"],
                 info=info,
                 priority=item["priority"],
+                email=item.get("email") or None,
                 lang=item["lang"],
                 subject=item["subject"],
                 body=item["body"],

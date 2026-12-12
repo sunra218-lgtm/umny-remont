@@ -71,6 +71,9 @@ async def test_seed_and_queue_rules(
     first = letters[0]
     assert first["name"] == "ВсеИнструменты.ру" and "[" not in first["preview"]
     assert "Мовсесян" in first["preview"]
+    divan = next(x for x in letters if x["name"] == "Divan.ru")
+    assert divan["email"] == "b2b@divan.ru"
+    assert sum(1 for x in letters if x["email"]) == 9
     ikea = next(x for x in letters if x["name"].startswith("IKEA"))
     assert ikea["lang"] == "en" and "Best regards" in ikea["preview"] and "ОАЭ" not in ikea["body"]
 
