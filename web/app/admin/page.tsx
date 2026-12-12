@@ -21,9 +21,10 @@ import { MoveinTab } from "./movein-tab";
 import { NadzorTab } from "./nadzor-tab";
 import { PartnersTab } from "./partners-tab";
 import { PaymentsTab } from "./payments-tab";
+import { StoreMailTab } from "./store-mail-tab";
 import { PurchasesSettingsCard } from "./purchases-settings";
 
-type Tab = "pilot" | "functions" | "payments" | "design" | "movein" | "nadzor" | "partners" | "brand" | "ai" | "helper" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
+type Tab = "pilot" | "functions" | "payments" | "design" | "movein" | "nadzor" | "partners" | "storemail" | "brand" | "ai" | "helper" | "factory" | "leads" | "orgs" | "disputes" | "catalog" | "checklists" | "users" | "audit";
 
 export default function AdminPage() {
   const { me, loading } = useRequireAuth({ admin: true });
@@ -43,6 +44,7 @@ export default function AdminPage() {
             ["movein", "Заезжай и живи"],
             ["nadzor", "Надзор и CRM"],
             ["partners", "Партнёры"],
+            ["storemail", "Письма магазинам"],
             ["brand", "Фирменный стиль"],
             ["ai", "Нейросети"],
             ["helper", "Мира-помощник"],
@@ -68,6 +70,7 @@ export default function AdminPage() {
       {tab === "movein" && <MoveinTab />}
       {tab === "nadzor" && <NadzorTab />}
       {tab === "partners" && <PartnersTab />}
+      {tab === "storemail" && <StoreMailTab />}
       {tab === "brand" && <BrandTab />}
       {tab === "ai" && <AiTab />}
       {tab === "helper" && <HelperTab />}
