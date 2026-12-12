@@ -27,7 +27,7 @@ class StoreLetter(UUIDPk, Timestamps, Base):
     # Текст без подписи: подпись добавляется при отправке из настроек.
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
     # new, queued, sent, replied, interested, declined, failed, manual, skip — см. STATUSES.
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="new")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="new", index=True)
     queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     message_id: Mapped[str | None] = mapped_column(String(300))
