@@ -12,6 +12,8 @@ python -m app.jobs promos     — статус рекламных роликов
 python -m app.jobs tracking   — отметки пути заказов мебели
 python -m app.jobs curator    — проверки ИИ-куратора по объектам
 python -m app.jobs feeds      — обновить каталоги магазинов (цены и наличие)
+python -m app.jobs store_mail — отправить одно письмо магазину из очереди, если пора
+python -m app.jobs store_replies — отметить магазины, которые ответили на письмо
 python -m app.jobs worker     — всё вместе: очередь раз в 5 секунд, камеры раз в минуту,
                                 напоминания в 18:00 МСК, чистка кадров раз в час
 """
@@ -38,6 +40,7 @@ from app.modules.notifications import service as notes
 from app.modules.notifications.service import MSK
 from app.modules.procurement.router import expire_orders
 from app.modules.soul.curator import run_checks
+from app.modules.store_mail.service import check_replies, send_next
 
 log = logging.getLogger("umny.jobs")
 REMINDER_HOUR = 18
@@ -129,6 +132,10 @@ async def worker() -> None:
                 await _with_db(run_checks)
             if every("feeds", 3600):
                 await _with_db(refresh_store_feeds)
+            if every("store_mail", 60):
+                await _with_db(send_next)
+            if every("store_replies", 900):
+                await _with_db(check_replies)
         except Exception:
             log.exception("Ошибка фоновой задачи")
         await asyncio.sleep(5)
@@ -147,6 +154,8 @@ JOBS = {
     "tracking": poll_tracking,
     "curator": run_checks,
     "feeds": refresh_store_feeds,
+    "store_mail": send_next,
+    "store_replies": check_replies,
 }
 
 

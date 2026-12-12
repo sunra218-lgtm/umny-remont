@@ -53,6 +53,7 @@ from app.modules.services.router import router as services_router
 from app.modules.site.router import router as site_router
 from app.modules.soul.curator import router as curator_router
 from app.modules.soul.router import router as soul_router
+from app.modules.store_mail.router import router as store_mail_router
 from app.modules.techcards.router import router as techcards_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -120,6 +121,7 @@ def create_app() -> FastAPI:
     api.include_router(inspections_router)
     api.include_router(payments_router)
     api.include_router(payment_terminal_router)
+    api.include_router(store_mail_router)
     api.include_router(contracts_router)
     api.include_router(acts_router)
     api.include_router(disputes_router)

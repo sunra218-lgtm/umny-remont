@@ -54,6 +54,7 @@ from app.models.soul import (
     DesignerPhoto,
     DesignerProfile,
 )
+from app.models.store_mail import StoreLetter
 from app.models.work import (
     CaptureChallenge,
     ChecklistItem,
@@ -78,6 +79,7 @@ __all__ = [
     "PartnerReferral",
     "PartnerReward",
     "SiteSetting",
+    "StoreLetter",
     "PromoVideo",
     "ContentItem",
     "DesignVideo",
